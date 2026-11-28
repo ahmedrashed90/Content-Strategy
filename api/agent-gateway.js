@@ -7,10 +7,12 @@
  * Anything not on the allowlist is refused before any Firebase call.
  */
 import { timingSafeEqual } from 'node:crypto';
-import { env, json, uuid, agendaRef, listAgendas, agendaDetails, PublicationError } from './_publication-store.js';
+import { env, json, uuid, agendaRef, listAgendas, agendaDetails, readDb, PublicationError } from './_publication-store.js';
 
 /** The ONLY operations this gateway will run. */
-const READ_OPERATIONS = new Set(['overview', 'agenda']);
+const READ_OPERATIONS = new Set(['overview', 'agenda', 'inspirations', 'ideas']);
+const PLAN_ID = 'mzj-2026-launch-cycle-01';
+const INSPIRATION_STATUSES = new Set(['جديد', 'تم التوليد', 'مؤرشف']);
 /** Operations that exist elsewhere in Strategy and are explicitly forbidden for the agent. */
 const FORBIDDEN_OPERATIONS = new Set([
   'schedule', 'reschedule', 'save-copy', 'save-idea', 'refresh', 'delete', 'create', 'update',
@@ -72,6 +74,27 @@ async function agenda(agendaId) {
   };
 }
 
+async function inspirations(params) {
+  const status = String(params.status || 'جديد').trim();
+  if (!INSPIRATION_STATUSES.has(status)) throw new PublicationError(400, 'حالة غير صالحة');
+  const snap = await readDb().collection('contentPlans').doc(PLAN_ID).collection('inspirations').where('status', '==', status).limit(40).get();
+  const items = snap.docs.map(doc => { const d = doc.data(); return { id: d.id || doc.id, type: d.type || '', text: String(d.text || '').slice(0, 800), tags: (d.tags || []).slice(0, 10), status: d.status || '', ideasCount: (d.generatedIdeas || []).length }; });
+  return { ok: true, status, total: items.length, items };
+}
+
+async function ideas(params) {
+  const category = String(params.category || '').trim().slice(0, 60);
+  const query = String(params.query || '').trim().slice(0, 60);
+  const limit = Math.max(1, Math.min(150, Math.floor(Number(params.limit) || 100)));
+  const snap = await readDb().collection('contentPlans').doc(PLAN_ID).collection('assets').get();
+  const rows = snap.docs.map(doc => doc.data())
+    .filter(d => (!category || String(d.marketingCategory || '') === category) && (!query || String(d.title || '').includes(query)))
+    .map(d => ({ code: d.code, title: String(d.title || '').slice(0, 90), kind: d.kind || '', category: d.marketingCategory || '', reviewStatus: d.reviewStatus || '', source: d.source || '' }));
+  const codes = rows.map(r => String(r.code || '')).filter(Boolean);
+  const maxCode = Math.max(0, ...codes.map(c => Number(/^MZJ-(\d{4,6})$/.exec(c)?.[1] || 0)));
+  return { ok: true, total: rows.length, highestMzjCodeNumber: maxCode || null, truncated: rows.length > limit, ideas: rows.slice(0, limit) };
+}
+
 export default async function handler(req, res) {
   if (String(req.method || '').toUpperCase() !== 'POST') { res.setHeader('Allow', 'POST'); return json(res, 405, { ok: false, error: 'Method not allowed' }); }
   try {
@@ -84,6 +107,11 @@ export default async function handler(req, res) {
     if (operation === 'overview') {
       if (Object.keys(params).length) throw new PublicationError(400, 'هذه العملية لا تقبل مدخلات');
       return json(res, 200, await overview());
+    }
+    if (operation === 'inspirations' || operation === 'ideas') {
+      const allowed = operation === 'inspirations' ? ['status'] : ['category', 'query', 'limit'];
+      if (Object.keys(params).some(k => !allowed.includes(k))) throw new PublicationError(400, 'مدخلات غير مسموحة');
+      return json(res, 200, operation === 'inspirations' ? await inspirations(params) : await ideas(params));
     }
     const keys = Object.keys(params);
     if (keys.length !== 1 || keys[0] !== 'agendaId' || !uuid(params.agendaId)) throw new PublicationError(400, 'أرسل agendaId صالحًا فقط');

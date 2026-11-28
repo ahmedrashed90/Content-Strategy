@@ -24,6 +24,9 @@ for (const operation of ['schedule', 'reschedule', 'save-copy', 'save-idea', 're
 }
 assert.equal((await call({ key: good, body: { operation: 'overview', params: { date: '2026-12-01' } } })).status, 400);
 assert.equal((await call({ key: good, body: { operation: 'agenda', params: { agendaId: 'not-a-uuid' } } })).status, 400);
+assert.equal((await call({ key: good, body: { operation: 'inspirations', params: { dueDate: '2026-12-01' } } })).status, 400);
+assert.equal((await call({ key: good, body: { operation: 'ideas', params: { scheduledOn: '2026-12-01' } } })).status, 400);
+assert.equal((await call({ key: good, body: { operation: 'inspirations', params: { status: 'x' } } })).status, 400);
 assert.equal((await call({ key: good, body: { operation: 'agenda', params: { agendaId: '11111111-1111-4111-8111-111111111111', publishAt: '2026-12-01' } } })).status, 400);
 
 // A key shared with another integration is refused (each integration has its own key).

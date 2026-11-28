@@ -28,6 +28,7 @@ function services(){
   }
   return {db:getFirestore(),auth:getAuth()};
 }
+export function readDb(){return services().db;}
 export async function requireOwner(req){
   const owner=env('MZJ_STRATEGY_OWNER_UID');
   if(!owner)throw new PublicationError(503,'مالك الاستراتيجية غير مهيأ');
