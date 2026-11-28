@@ -38,6 +38,9 @@
     },
     "api/publication-schedule.js": {
       "maxDuration": 300
+    },
+    "api/agent-gateway.js": {
+      "maxDuration": 30
     }
   }
 }
