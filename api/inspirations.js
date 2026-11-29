@@ -1,6 +1,7 @@
 import { initializeApp, cert, getApps } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
+import { KNOWLEDGE_DEFAULTS } from './_knowledge-defaults.js';
 import { prepareIdeaBatch, IDEA_BATCH_SCHEMA } from '../site/idea-import.js';
 
 // ─── Config ──────────────────────────────────────────────────────
@@ -195,6 +196,22 @@ async function deleteIdeas(db, codes, { force = false } = {}) {
   return { deleted, notFound, protected: protectedCodes, linked };
 }
 
+// ─── Generation references (knowledge library) ───────────────────
+// Two owner-editable texts Claude must read before generating ideas from inspirations.
+const KNOWLEDGE_KEYS = ['experience_guide', 'creative_briefs'];
+const KNOWLEDGE_MAX = 60000;
+async function readKnowledge(db) {
+  const out = {};
+  for (const key of KNOWLEDGE_KEYS) {
+    const snap = await db.collection('contentPlans').doc(PLAN_ID).collection('knowledge').doc(key).get();
+    const saved = snap.exists ? String(snap.data().body || '') : '';
+    out[key] = saved.trim()
+      ? { body: saved, source: 'saved', updatedAt: snap.data().updatedAt?.toDate?.()?.toISOString() || null }
+      : { body: KNOWLEDGE_DEFAULTS[key], source: 'default', updatedAt: null };
+  }
+  return out;
+}
+
 // ─── Handler ─────────────────────────────────────────────────────
 export default async function handler(req, res) {
   const method = String(req.method || 'GET').toUpperCase();
@@ -205,8 +222,9 @@ export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
   if (method === 'OPTIONS') return res.status(204).end();
 
+  let role = '';
   try {
-    await authorize(req);
+    role = await authorize(req);
   } catch (err) {
     return responseJson(res, 401, { ok: false, error: 'Unauthorized' });
   }
@@ -236,10 +254,33 @@ export default async function handler(req, res) {
           status: d.status,
           generatedIdeas: d.generatedIdeas || [],
           notes: d.notes || '',
+          request: d.request || null,
           createdAt: d.createdAt?.toDate?.()?.toISOString() || null,
         };
       });
-      return responseJson(res, 200, { ok: true, items, total: items.length });
+      // Additive: the generation references travel with the list, so any generation run reads them.
+      const references = await readKnowledge(db).catch(() => null);
+      return responseJson(res, 200, { ok: true, items, total: items.length, references, referencesNote: 'اقرأ references.experience_guide و references.creative_briefs والتزم بهما عند توليد أي فكرة.' });
+    }
+
+    // ── GET /api/inspirations?action=knowledge ───────────────────
+    if (method === 'GET' && action === 'knowledge') {
+      return responseJson(res, 200, { ok: true, references: await readKnowledge(db) });
+    }
+
+    // ── POST /api/inspirations?action=knowledge-save (owner only) ─
+    // Body: { key: 'experience_guide'|'creative_briefs', body: string }. Empty body resets to the default text.
+    if (method === 'POST' && action === 'knowledge-save') {
+      if (role !== 'owner') return responseJson(res, 403, { ok: false, error: 'التعديل متاح للمالك فقط' });
+      const body = parseBody(req);
+      const key = String(body.key || '');
+      if (!KNOWLEDGE_KEYS.includes(key)) return responseJson(res, 400, { ok: false, error: 'مفتاح غير معروف' });
+      const text = String(body.body ?? '').trim();
+      if (text.length > KNOWLEDGE_MAX) return responseJson(res, 400, { ok: false, error: `الحد الأقصى ${KNOWLEDGE_MAX} حرف` });
+      const ref = db.collection('contentPlans').doc(PLAN_ID).collection('knowledge').doc(key);
+      if (!text) await ref.delete();
+      else await ref.set({ body: text, updatedAt: FieldValue.serverTimestamp() });
+      return responseJson(res, 200, { ok: true, references: await readKnowledge(db) });
     }
 
     // ── GET /api/inspirations?action=ideas ────────────────────────
@@ -462,7 +503,7 @@ export default async function handler(req, res) {
       return responseJson(res, 200, { ok: true, deleted: id, ideas: ideasResult });
     }
 
-    return responseJson(res, 400, { ok: false, error: 'Unknown action. Use: list, ideas, push-ideas, create, delete, delete-ideas, rewrite-wording, replace-text' });
+    return responseJson(res, 400, { ok: false, error: 'Unknown action. Use: list, knowledge, knowledge-save, ideas, push-ideas, create, delete, delete-ideas, rewrite-wording, replace-text' });
 
   } catch (err) {
     console.error('Inspirations API error:', err?.message || err);

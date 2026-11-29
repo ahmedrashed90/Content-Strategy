@@ -8,6 +8,7 @@ import { prepareIdeaBatch, ideaBatchTemplate, validISODate } from './idea-import
 import { newBridgeState, reloadBridge, bridgePage, renderStockOptions, approveBridgeIdea, assignBridgeIdea, selectBridgeIdea, selectBridgeCategory, toggleBridgeIdea, checkBridgeTask, readPlacementForm, placementForIdea, deleteBridgePlanName, resetBridgeAssignment, clearPendingDraft, bridgeIdeaMissing, bridgeAssignmentReady, validAssignmentRow, readAssignmentRow, refreshBridgeSavedDrafts, persistBridgeAssignmentDraft, resumeBridgeAssignmentDraft, discardBridgeAssignmentDraft, fetchBridgeIdeaAssignments, collectAssignmentPdfReport, collectDraftsPdfReport, validateAssignmentPdfMeta } from './marketing-bridge.js';
 import { downloadAssignmentPdf } from './assignment-pdf.js';
 import { newAgendaState, loadAgendaProducts, strategyAgendaPage, buildStrategicAgenda, validateStrategyAgenda, saveStrategyAgenda, strategyProducts, availableFormats } from './strategy-agenda.js';
+import { newKnowledgeState, loadKnowledge, saveKnowledge } from './knowledge-panel.js';
 import { newInspirationState, refreshInspirations, createInspiration, updateInspiration, deleteInspiration, inspirationsPage } from './inspirations.js';
 import { newPublicationState, publicationPage, loadPublicationAgendas, loadPublicationAgenda, closePublicationAgenda, refreshPublicationAgenda, resetPublicationMedia, previewPublicationMedia, downloadPublicationMedia, publicationEntry, openPublicationCopyEditor, closePublicationCopyEditor, savePublicationCopyEditor, openPublicationIdeaEditor, closePublicationIdeaEditor, savePublicationIdeaEditor, openPublicationDeleteConfirmation, closePublicationDeleteConfirmation, deletePublicationAgenda } from './publication.js';
 
@@ -95,6 +96,7 @@ const state = {
   selectedAssetCode: restoredScreen.selectedAssetCode || null,
   bridge: newBridgeState(),
   inspirations: newInspirationState(),
+  knowledge: newKnowledgeState(),
   publishing: newPublicationState()
 };
 
@@ -1232,16 +1234,16 @@ app.addEventListener('submit', event => {
   if(event.target.id==='inspiration-form'){
     event.preventDefault();
     const form=event.target;
-    const type=form.elements.namedItem('type')?.value||'other';
     const text=form.elements.namedItem('text')?.value?.trim()||'';
-    const tagsRaw=form.elements.namedItem('tags')?.value||'';
-    const tags=tagsRaw.split(/[,،]/).map(t=>t.trim()).filter(Boolean);
-    if(!text){toast('اكتب نص مصدر الإلهام.');return;}
+    if(!text){toast('اكتب الفكرة أو الموضوع المطلوب.');return;}
+    const checked=name=>[...form.querySelectorAll(`input[name="${name}"]:checked`)].map(x=>x.value);
+    const request={count:Number(form.elements.namedItem('count')?.value)||3,kinds:checked('kinds'),categories:checked('cats'),notes:form.elements.namedItem('notes')?.value||''};
+    if(!request.kinds.length){toast('اختر النوع: صور أو فيديو أو الاثنين.');return;}
     state.inspirations.saving=true;render();
-    createInspiration({type,text,tags}).then(item=>{
+    createInspiration({type:'other',text,tags:[],request}).then(item=>{
       state.inspirations.items.unshift(item);
-      state.inspirations.formOpen=false;state.inspirations.formText='';state.inspirations.formTags='';
-      toast('تم حفظ مصدر الإلهام بنجاح.');
+      Object.assign(state.inspirations,{formOpen:false,formText:'',formNotes:'',formCount:3,formKinds:['image','video'],formCats:[]});
+      toast('تم حفظ طلب الأفكار. اطلب من Claude التوليد من الملهمات الجديدة.');
     }).catch(err=>{toast(err?.message||'تعذر الحفظ');})
     .finally(()=>{state.inspirations.saving=false;render();});
     return;
@@ -1274,6 +1276,7 @@ app.addEventListener('change', async event => {
   }
 });
 app.addEventListener('input', event => {
+  if(event.target?.dataset?.knKey){state.knowledge.drafts[event.target.dataset.knKey]=event.target.value;return;}
   if(state.view==='publishing' && event.target?.id==='pub-search'){
     state.publishing.search=event.target.value;
     // Preserve focus and caret while filtering. A full re-render would lose both.
@@ -1304,8 +1307,13 @@ app.addEventListener('change', async event => {
     render();return;
   }
 
+  if(event.target.dataset?.knKey){state.knowledge.drafts[event.target.dataset.knKey]=event.target.value;return;}
   if(event.target.id==='ins-type-filter'){state.inspirations.typeFilter=event.target.value;render();return;}
   if(event.target.name==='text'&&event.target.closest('#inspiration-form')){state.inspirations.formText=event.target.value;return;}
+  if(event.target.closest('#inspiration-form')){const f=state.inspirations,n=event.target.name;
+    if(n==='count'){f.formCount=Number(event.target.value)||3;return;}
+    if(n==='notes'){f.formNotes=event.target.value;return;}
+    if(n==='kinds'||n==='cats'){const key=n==='kinds'?'formKinds':'formCats';const list=new Set(f[key]);event.target.checked?list.add(event.target.value):list.delete(event.target.value);f[key]=[...list];return;}}
   if(event.target.name==='type'&&event.target.closest('#inspiration-form')){state.inspirations.formType=event.target.value;return;}
   if(event.target.name==='tags'&&event.target.closest('#inspiration-form')){state.inspirations.formTags=event.target.value;return;}
   if(event.target.id==='agenda-product-search'){state.agenda.search=event.target.value;return;}
@@ -1631,6 +1639,8 @@ app.addEventListener('click', async event => {
   }
   if(action==='ins-open-form'){state.inspirations.formOpen=!state.inspirations.formOpen;render();return;}
   if(action==='ins-cancel-form'){state.inspirations.formOpen=false;state.inspirations.formText='';state.inspirations.formTags='';render();return;}
+  if(action==='kn-toggle'){const kn=state.knowledge;kn.open=!kn.open;render();if(kn.open&&!kn.loaded){void loadKnowledge(kn).then(render);}return;}
+  if(action==='kn-save'||action==='kn-reset'){const kn=state.knowledge;const key=control.dataset.key;if(!key)return;if(action==='kn-reset'&&!confirm('الرجوع للنص الافتراضي؟ سيُحذف تعديلك على هذا المرجع.'))return;void saveKnowledge(kn,key,{reset:action==='kn-reset'}).then(render);render();return;}
   if(action==='ins-refresh'){void refreshInspirations(state.inspirations).then(render);return;}
   if(action==='ins-filter-status'){state.inspirations.filter=control.dataset.status||'all';render();return;}
   if(action==='ins-archive'){

@@ -3,6 +3,7 @@
 import { connectFirebase } from './firebase.js';
 import { PLAN_ID } from './plan-firebase.js';
 import { escapeText, nowInRiyadh } from './planner.js';
+import { knowledgePanel } from './knowledge-panel.js';
 
 const e = escapeText;
 
@@ -39,7 +40,28 @@ export async function loadInspirations() {
   return snap.docs.map(doc => ({ ...doc.data(), _id: doc.id }));
 }
 
-export async function createInspiration({ type, text, tags }) {
+
+// Structured generation request saved with the inspiration (topic is the inspiration text).
+export const REQUEST_CATEGORIES = ['تعريفي - بالبراند', 'تعريفي - بالويب سايت', 'تعريفي - مواصفات السيارات', 'بيعي - قسط', 'بيعي - كاش'];
+export const REQUEST_KINDS = [{ id: 'image', label: 'صور' }, { id: 'video', label: 'فيديو' }];
+export function cleanRequest(raw) {
+  const kinds = (Array.isArray(raw?.kinds) ? raw.kinds : []).filter(k => REQUEST_KINDS.some(x => x.id === k));
+  const categories = (Array.isArray(raw?.categories) ? raw.categories : []).filter(c => REQUEST_CATEGORIES.includes(c));
+  return {
+    count: Math.max(1, Math.min(20, Math.floor(Number(raw?.count)) || 3)),
+    kinds: kinds.length ? kinds : ['image', 'video'],
+    categories,
+    notes: String(raw?.notes || '').trim().slice(0, 600),
+  };
+}
+const requestSummary = r => {
+  if (!r) return '';
+  const kinds = (r.kinds || []).map(k => REQUEST_KINDS.find(x => x.id === k)?.label || k).join(' + ');
+  const cats = (r.categories || []).length ? r.categories.join('، ') : 'أي تصنيف';
+  return `${r.count} فكرة · ${kinds} · ${cats}${r.notes ? ` · ملاحظات: ${r.notes}` : ''}`;
+};
+
+export async function createInspiration({ type, text, tags, request }) {
   const { db, api } = await sdk();
   const id = `INS-${Date.now().toString(36).toUpperCase()}`;
   const ref = api.doc(api.collection(db, ...base, 'inspirations'), id);
@@ -51,6 +73,7 @@ export async function createInspiration({ type, text, tags }) {
     status: 'جديد',
     generatedIdeas: [],
     notes: '',
+    ...(request ? { request: cleanRequest(request) } : {}),
     createdAt: api.serverTimestamp(),
     updatedAt: api.serverTimestamp(),
   };
@@ -101,6 +124,10 @@ export function newInspirationState() {
     formType: 'customer_question',
     formText: '',
     formTags: '',
+    formCount: 3,
+    formKinds: ['image', 'video'],
+    formCats: [],
+    formNotes: '',
     saving: false,
   };
 }
@@ -150,22 +177,26 @@ export function inspirationsPage(state) {
       <h2>بحث عن فكرة جديدة</h2>
 
       <form id="inspiration-form" class="p-edit-form ins-form">
-        <label>نوع المصدر
-          <select name="type">
-            ${INSPIRATION_TYPES.map(t => opt(t.id, t.label, ins.formType)).join('')}
-          </select>
+        <label>الفكرة أو الموضوع المطلوب
+          <input name="text" type="text" maxlength="500" required placeholder="مثال: عيد الأم" value="${e(ins.formText)}" />
         </label>
-        <label>النص / الوصف
-          <textarea name="text" rows="4" maxlength="2000" required placeholder="مثال: كثير عملاء يسألون عن الفرق بين فئات كامري 2026...">${e(ins.formText)}</textarea>
-          <small class="ins-char-count">${(ins.formText || '').length} / 2000</small>
+        <label>عدد الأفكار
+          <select name="count">${Array.from({ length: 12 }, (_, i) => opt(i + 1, i + 1, ins.formCount)).join('')}</select>
         </label>
-        <label>تاجات (اختياري، افصل بفاصلة)
-          <input name="tags" type="text" placeholder="كامري, مقارنة, تقسيط" value="${e(ins.formTags)}" />
+        <fieldset class="ins-fieldset"><legend>النوع (اختر واحدًا أو الاثنين)</legend>
+          ${REQUEST_KINDS.map(k => `<label class="ins-check"><input type="checkbox" name="kinds" value="${e(k.id)}" ${ins.formKinds.includes(k.id) ? 'checked' : ''} /> ${e(k.label)}</label>`).join('')}
+        </fieldset>
+        <fieldset class="ins-fieldset"><legend>التصنيف (اختر واحدًا أو أكثر)</legend>
+          ${REQUEST_CATEGORIES.map(c => `<label class="ins-check"><input type="checkbox" name="cats" value="${e(c)}" ${ins.formCats.includes(c) ? 'checked' : ''} /> ${e(c)}</label>`).join('')}
+        </fieldset>
+        <label>ملاحظات (اختياري)
+          <input name="notes" type="text" maxlength="600" placeholder="مثال: نبرة عاطفية بدون مبالغة" value="${e(ins.formNotes)}" />
         </label>
         <div class="p-actions">
-          <button type="submit" class="btn btn-primary" ${ins.saving ? 'disabled' : ''}>${ins.saving ? 'جارٍ الحفظ…' : 'حفظ مصدر الإلهام'}</button>
+          <button type="submit" class="btn btn-primary" ${ins.saving ? 'disabled' : ''}>${ins.saving ? 'جارٍ الحفظ…' : 'احفظ الطلب'}</button>
           <button type="button" class="btn" data-action="ins-cancel-form">إلغاء</button>
         </div>
+        <small>الطلب يُحفظ بحالة «جديد»، وتتولّد الأفكار منه عندما تطلب من Claude التوليد من الملهمات الجديدة.</small>
       </form>
     </section>` : '';
 
@@ -187,6 +218,7 @@ export function inspirationsPage(state) {
         <span class="ins-date">${e(date)}</span>
       </div>
       <p class="ins-text">${e(item.text)}</p>
+      ${item.request ? `<small class="ins-request">المطلوب: ${e(requestSummary(item.request))}</small>` : ''}
       ${tags}
       <div class="ins-card-foot">
         <span class="ins-gen-count">${genCount ? `${genCount} فكرة مولّدة` : 'لم تُولّد أفكار بعد'}</span>
@@ -230,6 +262,7 @@ export function inspirationsPage(state) {
       </label>
     </div>
 
+    ${state.knowledge ? knowledgePanel(state.knowledge) : ''}
     ${ins.error ? `<div class="notice warning">${e(ins.error)}</div>` : ''}
     ${form}
 
