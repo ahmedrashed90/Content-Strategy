@@ -1,0 +1,95 @@
+/**
+ * The ONE write the AI agent may perform on the strategy system: add a single idea to the idea bank.
+ *
+ * - Reuses the existing /api/inspirations push-ideas handler in-process, so validation, wording rules,
+ *   duplicate detection and linking to the inspiration are exactly the same as the Claude skill's path.
+ * - Accepts only an allowlist of text fields. No dates, no executor, no code (the code is assigned here).
+ * - After the idea is saved, marks it «معتمد» exactly like the strategy review screen does, because the
+ *   owner pressed "موافقة" in the marketing approvals inbox. Without it the idea cannot be picked in an assignment.
+ * - Never edits, deletes or reschedules anything that already exists.
+ */
+import { env, readDb, PublicationError } from './_publication-store.js';
+import inspirationsHandler from './inspirations.js';
+
+export const AGENT_INSPIRATION_ID = 'INS-AGENT';
+const PLAN_ID = 'mzj-2026-launch-cycle-01';
+const CATEGORIES = ['تعريفي - بالبراند', 'تعريفي - بالويب سايت', 'تعريفي - مواصفات السيارات', 'بيعي - قسط', 'بيعي - كاش'];
+const PLATFORM_KEYS = ['facebook', 'instagram', 'tiktok', 'snapchat'];
+const TEXT_LIMITS = {
+  title: 200, category: 120, audienceAndGoal: 3000, message: 3000, hook: 3000, creativeTreatment: 5000,
+  visualDescription: 7000, screenText: 5000, script: 18000, productionNotes: 5000, qualityNotes: 5000, executionMethod: 200,
+};
+const ALLOWED_KEYS = new Set(['type', 'marketingCategory', 'imageCount', 'platforms', ...Object.keys(TEXT_LIMITS)]);
+const ISO_DATE_INSIDE = /\d{4}-\d{2}-\d{2}/;
+
+/** Validate and clean the agent's idea. Throws PublicationError(400) before any database call. */
+export function sanitizeAgentIdea(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new PublicationError(400, 'أرسل فكرة واحدة كاملة');
+  for (const key of Object.keys(raw)) {
+    if (!ALLOWED_KEYS.has(key)) throw new PublicationError(400, `الحقل ${key} غير مسموح (لا تواريخ ولا منفذ ولا كود)`);
+  }
+  const idea = {};
+  for (const [key, max] of Object.entries(TEXT_LIMITS)) {
+    if (raw[key] == null) continue;
+    if (typeof raw[key] !== 'string') throw new PublicationError(400, `الحقل ${key} يجب أن يكون نصًا`);
+    const value = raw[key].trim().slice(0, max);
+    if (ISO_DATE_INSIDE.test(value)) throw new PublicationError(400, `الحقل ${key} يحتوي تاريخًا، والـ Agent لا يرسل تواريخ`);
+    if (value) idea[key] = value;
+  }
+  if (!idea.title || idea.title.length < 4) throw new PublicationError(400, 'عنوان الفكرة ناقص');
+  if (!CATEGORIES.includes(raw.marketingCategory)) throw new PublicationError(400, 'تصنيف الفكرة (marketingCategory) غير صالح');
+  idea.marketingCategory = raw.marketingCategory;
+  if (!['image', 'video'].includes(raw.type)) throw new PublicationError(400, 'النوع يجب أن يكون image أو video');
+  idea.type = raw.type;
+  if (raw.type === 'image') {
+    const count = Number(raw.imageCount ?? 1);
+    if (!Number.isInteger(count) || count < 1 || count > 24) throw new PublicationError(400, 'عدد الصور من 1 إلى 24');
+    idea.imageCount = count;
+  }
+  if (raw.platforms != null) {
+    if (!Array.isArray(raw.platforms) || raw.platforms.some(p => !PLATFORM_KEYS.includes(p))) throw new PublicationError(400, 'منصات غير معتمدة');
+    idea.platforms = [...new Set(raw.platforms)];
+  }
+  return idea;
+}
+
+function callInspirations(body) {
+  return new Promise((resolve, reject) => {
+    const req = { method: 'POST', headers: { authorization: `Bearer ${env('MZJ_INSPIRATIONS_API_KEY')}` }, query: { action: 'push-ideas' }, body };
+    const res = { statusCode: 200, setHeader() {}, status(code) { this.statusCode = code; return this; }, json(payload) { resolve({ status: this.statusCode, payload }); return this; } };
+    Promise.resolve(inspirationsHandler(req, res)).catch(reject);
+  });
+}
+
+async function ensureAgentInspiration(db) {
+  const ref = db.collection('contentPlans').doc(PLAN_ID).collection('inspirations').doc(AGENT_INSPIRATION_ID);
+  const snap = await ref.get();
+  if (!snap.exists) {
+    await ref.create({ id: AGENT_INSPIRATION_ID, type: 'other', text: 'أفكار مدير التسويق الذكي (تُرفع بعد موافقة المالك)', tags: ['مدير-التسويق-الذكي'], status: 'جديد', generatedIdeas: [], notes: '', createdAt: new Date(), updatedAt: new Date() });
+  }
+}
+
+export async function pushAgentIdea(rawIdea) {
+  const idea = sanitizeAgentIdea(rawIdea);
+  if (env('MZJ_INSPIRATIONS_API_KEY').length < 32) throw new PublicationError(503, 'مفتاح الأفكار غير مهيأ على سيرفر الاستراتيجية');
+  const db = readDb();
+  await ensureAgentInspiration(db);
+  const assets = await db.collection('contentPlans').doc(PLAN_ID).collection('assets').get();
+  const highest = Math.max(2000, ...assets.docs.map(doc => Number(/^MZJ-(\d{4,6})$/.exec(String(doc.data().code || ''))?.[1] || 0)));
+  const code = `MZJ-${highest + 1}`;
+  const { status, payload } = await callInspirations({ inspirationId: AGENT_INSPIRATION_ID, ideas: [{ ...idea, code }], notes: 'رفع من صندوق موافقات مدير التسويق الذكي' });
+  if (status !== 200 || !payload?.ok) throw new PublicationError(400, String(payload?.error || 'تعذر رفع الفكرة للاستراتيجية'));
+  if (!payload.savedIdeas) throw new PublicationError(409, 'الفكرة موجودة بنفس العنوان أو الكود (مكررة)، لم تُرفع');
+  // Owner pressed "موافقة" -> same fields the strategy review screen writes for «معتمد».
+  let approved = false;
+  try {
+    const owner = env('MZJ_STRATEGY_OWNER_UID');
+    const at = new Date().toISOString();
+    await db.collection('contentPlans').doc(PLAN_ID).collection('assets').doc(code).update({
+      reviewStatus: 'معتمد', reviewNotes: '', reviewedAt: at, reviewedByUid: owner,
+      reviewHistory: [{ status: 'معتمد', at, reviewedByUid: owner, via: 'marketing-agent-inbox' }],
+    });
+    approved = true;
+  } catch { approved = false; }
+  return { ok: true, code, approved, inspirationId: AGENT_INSPIRATION_ID };
+}

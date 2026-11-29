@@ -29,12 +29,28 @@ assert.equal((await call({ key: good, body: { operation: 'ideas', params: { sche
 assert.equal((await call({ key: good, body: { operation: 'inspirations', params: { status: 'x' } } })).status, 400);
 assert.equal((await call({ key: good, body: { operation: 'agenda', params: { agendaId: '11111111-1111-4111-8111-111111111111', publishAt: '2026-12-01' } } })).status, 400);
 
+// push_idea: everything below is refused BEFORE any Firebase call.
+const okIdea = { title: 'عنوان فكرة تجريبية', type: 'video', marketingCategory: 'بيعي - كاش', hook: 'هوك' };
+const push = idea => call({ key: good, body: { operation: 'push_idea', params: { idea } } });
+assert.equal((await call({ key: good, body: { operation: 'push_idea', params: {} } })).status, 400);
+assert.equal((await call({ key: good, body: { operation: 'push_idea', params: { idea: okIdea, dueDate: '2026-12-01' } } })).status, 400);
+for (const bad of [{ ...okIdea, dueDate: '2026-12-01' }, { ...okIdea, executor: 'محمود' }, { ...okIdea, code: 'MZJ-1' }, { ...okIdea, scheduledOn: 'x' },
+  { ...okIdea, hook: 'ينزل 2026-12-01' }, { ...okIdea, title: 'abc' }, { ...okIdea, marketingCategory: 'تفاعلي' }, { ...okIdea, type: 'carousel' },
+  { ...okIdea, platforms: ['google'] }, { ...okIdea, type: 'image', imageCount: 99 }, [], 'x']) {
+  assert.equal((await push(bad)).status, 400, JSON.stringify(bad));
+}
+
 // A key shared with another integration is refused (each integration has its own key).
 process.env.MZJ_STRATEGY_AGENT_KEY = process.env.MZJ_STRATEGY_READ_KEY;
 assert.equal((await call({ key: process.env.MZJ_STRATEGY_READ_KEY, body: { operation: 'overview' } })).status, 503);
 
 // Static: the gateway source contains no write call of any kind.
 const src = readFileSync(new URL('../api/agent-gateway.js', import.meta.url), 'utf8');
+const pushSrc = readFileSync(new URL('../api/_agent-push-idea.js', import.meta.url), 'utf8');
+for (const forbidden of ['.delete(', 'recursiveDelete', 'batch(', '.set(', 'scheduledOn', 'publishAt']) {
+  assert.ok(!pushSrc.includes(forbidden), `push module must not use ${forbidden}`);
+}
+assert.ok(pushSrc.includes('ALLOWED_KEYS') && !/ALLOWED_KEYS = new Set\([^)]*(dueDate|executor|code)/.test(pushSrc), 'allowlist excludes dates, executor, code');
 for (const forbidden of ['.set(', '.update(', '.delete(', '.add(', 'batch(', 'recursiveDelete', 'storeSnapshot', 'savePublication', 'deletePublicationAgenda', 'FieldValue']) {
   assert.ok(!src.includes(forbidden), `gateway must not use ${forbidden}`);
 }

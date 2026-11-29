@@ -1,5 +1,5 @@
 /**
- * AI Agent gateway (Phase 1, READ ONLY).
+ * AI Agent gateway (reads + ONE write: push_idea, which adds an approved idea to the idea bank).
  *
  * Server-to-server only. The marketing project's agent calls this with the shared key
  * MZJ_STRATEGY_AGENT_KEY. It exposes a tiny allowlist of read operations and nothing else:
@@ -7,10 +7,13 @@
  * Anything not on the allowlist is refused before any Firebase call.
  */
 import { timingSafeEqual } from 'node:crypto';
+import { pushAgentIdea } from './_agent-push-idea.js';
 import { env, json, uuid, agendaRef, listAgendas, agendaDetails, readDb, PublicationError } from './_publication-store.js';
 
 /** The ONLY operations this gateway will run. */
 const READ_OPERATIONS = new Set(['overview', 'agenda', 'inspirations', 'ideas']);
+/** The single write operation the agent has: add one idea to the idea bank (after the owner approved it). */
+const WRITE_OPERATIONS = new Set(['push_idea']);
 const PLAN_ID = 'mzj-2026-launch-cycle-01';
 const INSPIRATION_STATUSES = new Set(['جديد', 'تم التوليد', 'مؤرشف']);
 /** Operations that exist elsewhere in Strategy and are explicitly forbidden for the agent. */
@@ -103,7 +106,7 @@ export default async function handler(req, res) {
     const operation = String(body.operation || '').trim();
     const params = body.params && typeof body.params === 'object' && !Array.isArray(body.params) ? body.params : {};
     if (FORBIDDEN_OPERATIONS.has(operation)) throw new PublicationError(403, 'هذه العملية غير مسموحة للـ Agent: البوابة للقراءة فقط');
-    if (!READ_OPERATIONS.has(operation)) throw new PublicationError(403, 'عملية غير معروفة: البوابة للقراءة فقط');
+    if (!READ_OPERATIONS.has(operation) && !WRITE_OPERATIONS.has(operation)) throw new PublicationError(403, 'عملية غير معروفة: البوابة للقراءة فقط');
     if (operation === 'overview') {
       if (Object.keys(params).length) throw new PublicationError(400, 'هذه العملية لا تقبل مدخلات');
       return json(res, 200, await overview());
@@ -112,6 +115,10 @@ export default async function handler(req, res) {
       const allowed = operation === 'inspirations' ? ['status'] : ['category', 'query', 'limit'];
       if (Object.keys(params).some(k => !allowed.includes(k))) throw new PublicationError(400, 'مدخلات غير مسموحة');
       return json(res, 200, operation === 'inspirations' ? await inspirations(params) : await ideas(params));
+    }
+    if (operation === 'push_idea') {
+      if (Object.keys(params).length !== 1 || !('idea' in params)) throw new PublicationError(400, 'أرسل idea فقط');
+      return json(res, 200, await pushAgentIdea(params.idea));
     }
     const keys = Object.keys(params);
     if (keys.length !== 1 || keys[0] !== 'agendaId' || !uuid(params.agendaId)) throw new PublicationError(400, 'أرسل agendaId صالحًا فقط');
