@@ -35,6 +35,10 @@ assert.equal((await call({ key: good, body: { operation: 'ideas_list', params: {
 assert.equal((await call({ key: good, body: { operation: 'idea_detail', params: { code: 'a' } } })).status, 400);
 assert.equal((await call({ key: good, body: { operation: 'idea_detail', params: { code: 'MZJ-2001', extra: 1 } } })).status, 400);
 assert.equal((await call({ key: good, body: { operation: 'idea_detail', params: {} } })).status, 400);
+// review_idea: only code + decision(معتمد|مرفوض), refused before any Firebase call otherwise.
+for (const params of [{}, { code: 'MZJ-2001' }, { code: 'MZJ-2001', decision: 'بانتظار المراجعة' }, { code: 'MZJ-2001', decision: 'معتمد', reviewedAt: 'x' }, { code: 'a', decision: 'معتمد' }]) {
+  assert.equal((await call({ key: good, body: { operation: 'review_idea', params } })).status, 400, JSON.stringify(params));
+}
 // push_idea: everything below is refused BEFORE any Firebase call.
 const okIdea = { title: 'عنوان فكرة تجريبية', type: 'video', marketingCategory: 'بيعي - كاش', hook: 'هوك', scenes: [{ visual: 'لقطة', voiceOver: 'ص', screenText: 'ن', camera: 'ك', sound: 'م', transition: 'cut' }] };
 const push = idea => call({ key: good, body: { operation: 'push_idea', params: { idea } } });

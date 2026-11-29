@@ -136,3 +136,34 @@ export async function pushAgentIdea(rawIdea) {
   } catch { approved = false; }
   return { ok: true, code, approved, inspirationId: AGENT_INSPIRATION_ID };
 }
+
+/**
+ * Owner decision on ONE idea from the marketing idea page: approve or reject a pending idea.
+ * Mirrors the strategy review screen (site/app.js): same fields, same refusals. Restoring an idea to review
+ * (which unlinks tasks) is intentionally NOT available here; that stays in the strategy system.
+ */
+export async function reviewAgentIdea(params) {
+  const keys = Object.keys(params || {});
+  if (keys.length !== 2 || !('code' in params) || !('decision' in params)) throw new PublicationError(400, 'أرسل code وdecision فقط');
+  const code = String(params.code || '').trim();
+  const decision = String(params.decision || '');
+  if (!/^[A-Za-z0-9_-]{3,44}$/.test(code)) throw new PublicationError(400, 'كود الفكرة غير صالح');
+  if (!['معتمد', 'مرفوض'].includes(decision)) throw new PublicationError(400, 'القرار يجب أن يكون معتمد أو مرفوض');
+  const owner = env('MZJ_STRATEGY_OWNER_UID');
+  if (!owner) throw new PublicationError(503, 'MZJ_STRATEGY_OWNER_UID غير مضبوط');
+  const ref = readDb().collection('contentPlans').doc(PLAN_ID).collection('assets').doc(code);
+  const snap = await ref.get();
+  if (!snap.exists) throw new PublicationError(404, 'الفكرة غير موجودة');
+  const asset = snap.data();
+  if (asset.kind === 'carousel_slide' || asset.retiredFromIdeaBank) throw new PublicationError(409, 'الفكرة خارج بنك الأفكار النشط');
+  const current = asset.reviewStatus === 'معتمد' ? 'معتمد' : asset.reviewStatus === 'مرفوض' ? 'مرفوض' : 'بانتظار المراجعة';
+  if (current !== 'بانتظار المراجعة') throw new PublicationError(409, `الفكرة حالتها «${current}». القرار هنا للأفكار بانتظار المراجعة فقط، وإعادتها للمراجعة من سيستم الاستراتيجية`);
+  if (decision === 'معتمد' && (asset.requiresVerification || asset.sourceStatus === 'موقوف')) throw new PublicationError(409, 'هذه الفكرة موقوفة لحين اعتماد شروطها ومعلوماتها الأصلية');
+  if (asset.integrationRequestKey && !asset.marketingTaskId) throw new PublicationError(409, 'فيه طلب تكليف غير محسوم لهذه الفكرة');
+  const at = new Date().toISOString();
+  const history = [...(Array.isArray(asset.reviewHistory) ? asset.reviewHistory : []).slice(-49), { status: decision, at, reviewedByUid: owner, via: 'marketing-ideas-page' }];
+  const changes = { reviewStatus: decision, reviewNotes: '', reviewedAt: at, reviewedByUid: owner, reviewHistory: history, updatedAt: new Date() };
+  if (decision !== 'معتمد') Object.assign(changes, { creativeApprovedAt: null, approvedCarMode: '', approvedVehicles: [] });
+  await ref.update(changes);
+  return { ok: true, code, reviewStatus: decision };
+}
