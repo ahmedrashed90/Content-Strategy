@@ -167,3 +167,82 @@ export async function reviewAgentIdea(params) {
   await ref.update(changes);
   return { ok: true, code, reviewStatus: decision };
 }
+
+const CODE_RE = /^[A-Za-z0-9_-]{3,44}$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+function assetRef(code) { return readDb().collection('contentPlans').doc(PLAN_ID).collection('assets').doc(code); }
+async function loadActiveApprovedAsset(code) {
+  if (!CODE_RE.test(code)) throw new PublicationError(400, 'كود الفكرة غير صالح');
+  const ref = assetRef(code);
+  const snap = await ref.get();
+  if (!snap.exists) throw new PublicationError(404, 'الفكرة غير موجودة');
+  const asset = snap.data();
+  if (asset.kind === 'carousel_slide' || asset.retiredFromIdeaBank) throw new PublicationError(409, 'الفكرة خارج بنك الأفكار النشط');
+  if (asset.reviewStatus !== 'معتمد') throw new PublicationError(409, 'الفكرة غير معتمدة');
+  return { ref, asset };
+}
+
+/** Same rule as the strategy screen: car confirmation for an APPROVED idea only. */
+export async function confirmIdeaCars(params) {
+  const keys = Object.keys(params || {}).sort().join(',');
+  if (keys !== 'code,mode,vehicles') throw new PublicationError(400, 'أرسل code وmode وvehicles فقط');
+  const code = String(params.code || '').trim();
+  const mode = String(params.mode || '');
+  const vehicles = params.vehicles;
+  if (!['none', 'single', 'compare'].includes(mode) || !Array.isArray(vehicles) || vehicles.length > 30) throw new PublicationError(400, 'اختيار السيارات غير صحيح');
+  if ((mode === 'single' && vehicles.length < 1) || (mode === 'compare' && vehicles.length < 2) || (mode === 'none' && vehicles.length)) throw new PublicationError(400, 'عدد السيارات لا يطابق نوع الاختيار');
+  const clean = vehicles.map(v => {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) throw new PublicationError(400, 'سيارة غير صالحة');
+    const out = {};
+    for (const key of ['car_name', 'statement', 'model_year', 'exterior_color', 'interior_color']) out[key] = String(v[key] ?? '').trim().slice(0, 120);
+    return out;
+  });
+  const { ref, asset } = await loadActiveApprovedAsset(code);
+  if (asset.integrationDraft?.pending === true) throw new PublicationError(409, 'يوجد طلب تكليف غير مكتمل لهذه الفكرة؛ استكمله أولًا');
+  await ref.update({ approvedVehicles: clean, approvedCarMode: mode, creativeApprovedAt: new Date().toISOString(), integrationRequestKey: '', updatedAt: new Date() });
+  return { ok: true, code, mode, vehicles: clean.length };
+}
+
+/** Marks the ideas of one assignment as «in flight» so a retry reuses the same request key. */
+export async function markAssignmentPending(params) {
+  const keys = Object.keys(params || {}).sort().join(',');
+  if (keys !== 'codes,requestKey') throw new PublicationError(400, 'أرسل codes وrequestKey فقط');
+  const codes = params.codes;
+  if (!Array.isArray(codes) || !codes.length || codes.length > 100 || new Set(codes).size !== codes.length) throw new PublicationError(400, 'قائمة الأفكار غير صالحة');
+  if (!UUID_RE.test(String(params.requestKey))) throw new PublicationError(400, 'requestKey غير صالح');
+  const loaded = [];
+  for (const code of codes) loaded.push(await loadActiveApprovedAsset(String(code)));
+  for (const { ref } of loaded) await ref.update({ integrationRequestKey: String(params.requestKey), integrationDraft: { pending: true, via: 'marketing-assignments-page', ideaCodes: codes }, updatedAt: new Date() });
+  return { ok: true, marked: codes.length };
+}
+
+/** Writes the usage of an idea (the task that took it) back to the strategy system. */
+export async function linkIdeaUsage(params) {
+  const keys = Object.keys(params || {});
+  if (keys.length !== 1 || keys[0] !== 'links') throw new PublicationError(400, 'أرسل links فقط');
+  const links = params.links;
+  if (!Array.isArray(links) || !links.length || links.length > 100) throw new PublicationError(400, 'links غير صالحة');
+  const seen = new Set();
+  const prepared = [];
+  for (const link of links) {
+    if (!link || typeof link !== 'object' || Object.keys(link).sort().join(',') !== 'code,executorName,itemId,newDueDate,taskId,taskNo') throw new PublicationError(400, 'بيانات ربط غير صالحة');
+    const code = String(link.code || '');
+    if (seen.has(code)) throw new PublicationError(400, 'فكرة مكررة في الربط');
+    seen.add(code);
+    if (!UUID_RE.test(String(link.taskId)) || !UUID_RE.test(String(link.itemId))) throw new PublicationError(400, 'معرّف التاسك أو المطلوب غير صالح');
+    const due = String(link.newDueDate || '');
+    if (due && !/^20\d\d-\d\d-\d\d$/.test(due)) throw new PublicationError(400, 'تاريخ غير صالح');
+    const { ref, asset } = await loadActiveApprovedAsset(code);
+    const history = [...(Array.isArray(asset.previousMarketingTasks) ? asset.previousMarketingTasks : [])];
+    if (asset.marketingTaskId && asset.marketingTaskId !== link.taskId) {
+      history.push({ taskId: asset.marketingTaskId, taskNo: asset.marketingTaskNo || '', itemId: asset.marketingItemId || '', executorName: asset.marketingExecutorName || '', linkedAt: plainDate(asset.marketingLinkedAt), dueDate: asset.dueDate || '' });
+    }
+    prepared.push({ ref, data: {
+      marketingTaskId: String(link.taskId), marketingTaskNo: String(link.taskNo || '').slice(0, 40), marketingItemId: String(link.itemId),
+      marketingExecutorName: String(link.executorName || '').slice(0, 300), previousMarketingTasks: history.slice(-30), dueDate: due,
+      integrationRequestKey: '', integrationDraft: null, marketingLinkedAt: new Date(), updatedAt: new Date() } });
+  }
+  for (const { ref, data } of prepared) await ref.update(data);
+  return { ok: true, linked: prepared.length };
+}
+function plainDate(v) { try { return v && typeof v.toDate === 'function' ? v.toDate().toISOString() : (typeof v === 'string' ? v : ''); } catch { return ''; } }

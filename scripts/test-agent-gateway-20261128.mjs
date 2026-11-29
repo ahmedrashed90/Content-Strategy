@@ -39,6 +39,17 @@ assert.equal((await call({ key: good, body: { operation: 'idea_detail', params: 
 for (const params of [{}, { code: 'MZJ-2001' }, { code: 'MZJ-2001', decision: 'بانتظار المراجعة' }, { code: 'MZJ-2001', decision: 'معتمد', reviewedAt: 'x' }, { code: 'a', decision: 'معتمد' }]) {
   assert.equal((await call({ key: good, body: { operation: 'review_idea', params } })).status, 400, JSON.stringify(params));
 }
+// Assignment write-back ops: strict params, refused before any Firebase call.
+const U = '11111111-1111-4111-8111-111111111111';
+for (const [operation, params] of [
+  ['confirm_cars', {}], ['confirm_cars', { code: 'MZJ-2001', mode: 'single', vehicles: [] }], ['confirm_cars', { code: 'MZJ-2001', mode: 'compare', vehicles: [{}] }],
+  ['confirm_cars', { code: 'MZJ-2001', mode: 'none', vehicles: [{}] }], ['confirm_cars', { code: 'MZJ-2001', mode: 'x', vehicles: [] }], ['confirm_cars', { code: 'MZJ-2001', mode: 'none', vehicles: [], extra: 1 }],
+  ['mark_assignment_pending', {}], ['mark_assignment_pending', { codes: [], requestKey: U }], ['mark_assignment_pending', { codes: ['MZJ-2001'], requestKey: 'x' }], ['mark_assignment_pending', { codes: ['MZJ-2001', 'MZJ-2001'], requestKey: U }],
+  ['link_idea_usage', {}], ['link_idea_usage', { links: [] }], ['link_idea_usage', { links: [{ code: 'MZJ-2001' }] }],
+  ['link_idea_usage', { links: [{ code: 'MZJ-2001', taskId: 'x', taskNo: '1', itemId: U, executorName: 'a', newDueDate: '2026-12-01' }] }],
+  ['link_idea_usage', { links: [{ code: 'MZJ-2001', taskId: U, taskNo: '1', itemId: U, executorName: 'a', newDueDate: 'غدا' }] }],
+  ['link_idea_usage', { links: [{ code: 'MZJ-2001', taskId: U, taskNo: '1', itemId: U, executorName: 'a', newDueDate: '', extra: 1 }] }],
+]) assert.equal((await call({ key: good, body: { operation, params } })).status, 400, operation + JSON.stringify(params));
 // push_idea: everything below is refused BEFORE any Firebase call.
 const okIdea = { title: 'عنوان فكرة تجريبية', type: 'video', marketingCategory: 'بيعي - كاش', hook: 'هوك', scenes: [{ visual: 'لقطة', voiceOver: 'ص', screenText: 'ن', camera: 'ك', sound: 'م', transition: 'cut' }] };
 const push = idea => call({ key: good, body: { operation: 'push_idea', params: { idea } } });

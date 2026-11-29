@@ -7,13 +7,13 @@
  * Anything not on the allowlist is refused before any Firebase call.
  */
 import { timingSafeEqual } from 'node:crypto';
-import { pushAgentIdea, reviewAgentIdea } from './_agent-push-idea.js';
+import { pushAgentIdea, reviewAgentIdea, confirmIdeaCars, markAssignmentPending, linkIdeaUsage } from './_agent-push-idea.js';
 import { env, json, uuid, agendaRef, listAgendas, agendaDetails, readDb, PublicationError } from './_publication-store.js';
 
 /** The ONLY operations this gateway will run. */
 const READ_OPERATIONS = new Set(['overview', 'agenda', 'inspirations', 'ideas', 'idea_stock', 'ideas_list', 'idea_detail']);
 /** The single write operation the agent has: add one idea to the idea bank (after the owner approved it). */
-const WRITE_OPERATIONS = new Set(['push_idea', 'review_idea']);
+const WRITE_OPERATIONS = new Set(['push_idea', 'review_idea', 'confirm_cars', 'mark_assignment_pending', 'link_idea_usage']);
 const PLAN_ID = 'mzj-2026-launch-cycle-01';
 const INSPIRATION_STATUSES = new Set(['جديد', 'تم التوليد', 'مؤرشف']);
 /** Operations that exist elsewhere in Strategy and are explicitly forbidden for the agent. */
@@ -185,6 +185,9 @@ export default async function handler(req, res) {
       return json(res, 200, operation === 'inspirations' ? await inspirations(params) : await ideas(params));
     }
     if (operation === 'review_idea') return json(res, 200, await reviewAgentIdea(params));
+    if (operation === 'confirm_cars') return json(res, 200, await confirmIdeaCars(params));
+    if (operation === 'mark_assignment_pending') return json(res, 200, await markAssignmentPending(params));
+    if (operation === 'link_idea_usage') return json(res, 200, await linkIdeaUsage(params));
     if (operation === 'push_idea') {
       if (Object.keys(params).length !== 1 || !('idea' in params)) throw new PublicationError(400, 'أرسل idea فقط');
       return json(res, 200, await pushAgentIdea(params.idea));
