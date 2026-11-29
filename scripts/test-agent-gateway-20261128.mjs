@@ -30,13 +30,13 @@ assert.equal((await call({ key: good, body: { operation: 'inspirations', params:
 assert.equal((await call({ key: good, body: { operation: 'agenda', params: { agendaId: '11111111-1111-4111-8111-111111111111', publishAt: '2026-12-01' } } })).status, 400);
 
 // push_idea: everything below is refused BEFORE any Firebase call.
-const okIdea = { title: 'عنوان فكرة تجريبية', type: 'video', marketingCategory: 'بيعي - كاش', hook: 'هوك' };
+const okIdea = { title: 'عنوان فكرة تجريبية', type: 'video', marketingCategory: 'بيعي - كاش', hook: 'هوك', scenes: [{ visual: 'لقطة', voiceOver: 'ص', screenText: 'ن', camera: 'ك', sound: 'م', transition: 'cut' }] };
 const push = idea => call({ key: good, body: { operation: 'push_idea', params: { idea } } });
 assert.equal((await call({ key: good, body: { operation: 'push_idea', params: {} } })).status, 400);
 assert.equal((await call({ key: good, body: { operation: 'push_idea', params: { idea: okIdea, dueDate: '2026-12-01' } } })).status, 400);
 for (const bad of [{ ...okIdea, dueDate: '2026-12-01' }, { ...okIdea, executor: 'محمود' }, { ...okIdea, code: 'MZJ-1' }, { ...okIdea, scheduledOn: 'x' },
   { ...okIdea, hook: 'ينزل 2026-12-01' }, { ...okIdea, title: 'abc' }, { ...okIdea, marketingCategory: 'تفاعلي' }, { ...okIdea, type: 'carousel' },
-  { ...okIdea, platforms: ['google'] }, { ...okIdea, type: 'image', imageCount: 99 }, [], 'x']) {
+  { ...okIdea, platforms: ['google'] }, { ...okIdea, type: 'image', imageCount: 99 }, { ...okIdea, type: 'image', scenes: undefined }, { ...okIdea, type: 'image', scenes: undefined, imageSlides: [{ screenText: 'x' }] }, { ...okIdea, scenes: undefined }, { ...okIdea, scenes: [{ visual: 'x', startAt: 'يوم' }] }, { ...okIdea, captionsByPlatform: { google: 'x' } }, [], 'x']) {
   assert.equal((await push(bad)).status, 400, JSON.stringify(bad));
 }
 

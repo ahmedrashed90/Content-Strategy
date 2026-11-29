@@ -17,9 +17,19 @@ const CATEGORIES = ['تعريفي - بالبراند', 'تعريفي - بالو�
 const PLATFORM_KEYS = ['facebook', 'instagram', 'tiktok', 'snapchat'];
 const TEXT_LIMITS = {
   title: 200, category: 120, audienceAndGoal: 3000, message: 3000, hook: 3000, creativeTreatment: 5000,
-  visualDescription: 7000, screenText: 5000, script: 18000, productionNotes: 5000, qualityNotes: 5000, executionMethod: 200,
+  visualDescription: 7000, screenText: 5000, script: 18000, productionNotes: 5000, qualityNotes: 5000, executionMethod: 200, shootingAssets: 5000,
 };
-const ALLOWED_KEYS = new Set(['type', 'marketingCategory', 'imageCount', 'platforms', ...Object.keys(TEXT_LIMITS)]);
+const ALLOWED_KEYS = new Set(['type', 'marketingCategory', 'imageCount', 'platforms', 'imageSlides', 'scenes', 'captionsByPlatform', 'hashtagsByPlatform', ...Object.keys(TEXT_LIMITS)]);
+const SLIDE_LIMITS = { title: 160, screenText: 5000, visualDescription: 7000, supportingText: 3000, notes: 3000 };
+const SCENE_TEXT_KEYS = ['title', 'goal', 'location', 'visual', 'voiceOver', 'screenText', 'camera', 'sound', 'transition'];
+
+function cleanText(value, max, label) {
+  if (value == null) return '';
+  if (typeof value !== 'string') throw new PublicationError(400, `${label} يجب أن يكون نصًا`);
+  const out = value.trim().slice(0, max);
+  if (ISO_DATE_INSIDE.test(out)) throw new PublicationError(400, `${label} يحتوي تاريخًا، والـ Agent لا يرسل تواريخ`);
+  return out;
+}
 const ISO_DATE_INSIDE = /\d{4}-\d{2}-\d{2}/;
 
 /** Validate and clean the agent's idea. Throws PublicationError(400) before any database call. */
@@ -42,9 +52,42 @@ export function sanitizeAgentIdea(raw) {
   if (!['image', 'video'].includes(raw.type)) throw new PublicationError(400, 'النوع يجب أن يكون image أو video');
   idea.type = raw.type;
   if (raw.type === 'image') {
-    const count = Number(raw.imageCount ?? 1);
-    if (!Number.isInteger(count) || count < 1 || count > 24) throw new PublicationError(400, 'عدد الصور من 1 إلى 24');
-    idea.imageCount = count;
+    if (!Array.isArray(raw.imageSlides) || !raw.imageSlides.length || raw.imageSlides.length > 24) throw new PublicationError(400, 'فكرة الصور تحتاج imageSlides من 1 إلى 24 بلوكًا');
+    idea.imageSlides = raw.imageSlides.map((slide, i) => {
+      if (!slide || typeof slide !== 'object' || Array.isArray(slide)) throw new PublicationError(400, `الصورة ${i + 1} غير صالحة`);
+      for (const key of Object.keys(slide)) if (!(key in SLIDE_LIMITS)) throw new PublicationError(400, `الحقل ${key} غير مسموح داخل imageSlides`);
+      const out = {};
+      for (const [key, max] of Object.entries(SLIDE_LIMITS)) { const v = cleanText(slide[key], max, `imageSlides[${i + 1}].${key}`); if (v) out[key] = v; }
+      if (!out.screenText || !out.visualDescription) throw new PublicationError(400, `الصورة ${i + 1} تحتاج screenText وvisualDescription`);
+      return out;
+    });
+    if (raw.imageCount != null && Number(raw.imageCount) !== raw.imageSlides.length) throw new PublicationError(400, 'imageCount لا يطابق عدد imageSlides');
+    idea.imageCount = raw.imageSlides.length;
+  }
+  if (raw.type === 'video') {
+    if (raw.imageSlides != null) throw new PublicationError(400, 'imageSlides لفكرة الصور فقط');
+    if (!Array.isArray(raw.scenes) || !raw.scenes.length || raw.scenes.length > 30) throw new PublicationError(400, 'فكرة الفيديو تحتاج scenes من 1 إلى 30 مشهدًا');
+    const okKeys = new Set([...SCENE_TEXT_KEYS, 'startSecond', 'endSecond']);
+    idea.scenes = raw.scenes.map((scene, i) => {
+      if (!scene || typeof scene !== 'object' || Array.isArray(scene)) throw new PublicationError(400, `المشهد ${i + 1} غير صالح`);
+      for (const key of Object.keys(scene)) if (!okKeys.has(key)) throw new PublicationError(400, `الحقل ${key} غير مسموح داخل scenes`);
+      const out = { number: i + 1 };
+      for (const key of SCENE_TEXT_KEYS) { const v = cleanText(scene[key], 4000, `scenes[${i + 1}].${key}`); if (v) out[key] = v; }
+      for (const key of ['startSecond', 'endSecond']) if (scene[key] != null) { const n = Number(scene[key]); if (!Number.isFinite(n) || n < 0 || n > 600) throw new PublicationError(400, `scenes[${i + 1}].${key} غير صالح`); out[key] = n; }
+      for (const key of ['visual', 'voiceOver', 'screenText', 'camera', 'sound', 'transition']) if (!out[key]) throw new PublicationError(400, `المشهد ${i + 1} يحتاج ${key} (اكتب «بدون» لو غير موجود)`);
+      return out;
+    });
+  }
+  for (const [field, max] of [['captionsByPlatform', 3000], ['hashtagsByPlatform', 1000]]) {
+    if (raw[field] == null) continue;
+    if (!raw[field] || typeof raw[field] !== 'object' || Array.isArray(raw[field])) throw new PublicationError(400, `${field} يجب أن يكون كائنًا بمفاتيح المنصات`);
+    const out = {};
+    for (const [platform, value] of Object.entries(raw[field])) {
+      if (!PLATFORM_KEYS.includes(platform)) throw new PublicationError(400, `${field}: منصة غير معتمدة ${platform}`);
+      const v = cleanText(value, max, `${field}.${platform}`);
+      if (v) out[platform] = v;
+    }
+    if (Object.keys(out).length) idea[field] = out;
   }
   if (raw.platforms != null) {
     if (!Array.isArray(raw.platforms) || raw.platforms.some(p => !PLATFORM_KEYS.includes(p))) throw new PublicationError(400, 'منصات غير معتمدة');
