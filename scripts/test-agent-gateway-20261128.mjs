@@ -29,6 +29,12 @@ assert.equal((await call({ key: good, body: { operation: 'ideas', params: { sche
 assert.equal((await call({ key: good, body: { operation: 'inspirations', params: { status: 'x' } } })).status, 400);
 assert.equal((await call({ key: good, body: { operation: 'agenda', params: { agendaId: '11111111-1111-4111-8111-111111111111', publishAt: '2026-12-01' } } })).status, 400);
 
+// New read-only idea operations validate their params before any Firebase call.
+assert.equal((await call({ key: good, body: { operation: 'idea_stock', params: { x: 1 } } })).status, 400);
+assert.equal((await call({ key: good, body: { operation: 'ideas_list', params: { limit: 5 } } })).status, 400);
+assert.equal((await call({ key: good, body: { operation: 'idea_detail', params: { code: 'a' } } })).status, 400);
+assert.equal((await call({ key: good, body: { operation: 'idea_detail', params: { code: 'MZJ-2001', extra: 1 } } })).status, 400);
+assert.equal((await call({ key: good, body: { operation: 'idea_detail', params: {} } })).status, 400);
 // push_idea: everything below is refused BEFORE any Firebase call.
 const okIdea = { title: 'عنوان فكرة تجريبية', type: 'video', marketingCategory: 'بيعي - كاش', hook: 'هوك', scenes: [{ visual: 'لقطة', voiceOver: 'ص', screenText: 'ن', camera: 'ك', sound: 'م', transition: 'cut' }] };
 const push = idea => call({ key: good, body: { operation: 'push_idea', params: { idea } } });

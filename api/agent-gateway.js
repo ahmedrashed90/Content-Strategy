@@ -11,7 +11,7 @@ import { pushAgentIdea } from './_agent-push-idea.js';
 import { env, json, uuid, agendaRef, listAgendas, agendaDetails, readDb, PublicationError } from './_publication-store.js';
 
 /** The ONLY operations this gateway will run. */
-const READ_OPERATIONS = new Set(['overview', 'agenda', 'inspirations', 'ideas']);
+const READ_OPERATIONS = new Set(['overview', 'agenda', 'inspirations', 'ideas', 'idea_stock', 'ideas_list', 'idea_detail']);
 /** The single write operation the agent has: add one idea to the idea bank (after the owner approved it). */
 const WRITE_OPERATIONS = new Set(['push_idea']);
 const PLAN_ID = 'mzj-2026-launch-cycle-01';
@@ -85,6 +85,65 @@ async function inspirations(params) {
   return { ok: true, status, total: items.length, items };
 }
 
+/** Firestore values -> plain JSON (timestamps become ISO strings). */
+function plain(value) {
+  if (value == null) return value;
+  if (typeof value.toDate === 'function') { try { return value.toDate().toISOString(); } catch { return null; } }
+  if (Array.isArray(value)) return value.map(plain);
+  if (typeof value === 'object') return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined).map(([k, v]) => [k, plain(v)]));
+  return value;
+}
+const LIST_FIELDS = ['code', 'title', 'kind', 'marketingCategory', 'source', 'reviewStatus', 'imageCount', 'message', 'audienceAndGoal', 'hook', 'platforms', 'executor',
+  'marketingTaskId', 'marketingTaskNo', 'marketingExecutorName', 'dueDate', 'retiredFromIdeaBank', 'requiresVerification', 'sourceStatus', 'creativeApprovedAt', 'inspirationId', 'createdAt'];
+
+/** Read-only list of ideas with only the fields the idea cards need (same as the strategy ideas page). */
+async function ideasList() {
+  const snap = await readDb().collection('contentPlans').doc(PLAN_ID).collection('assets').get();
+  const ideas = [];
+  for (const doc of snap.docs) {
+    const d = doc.data();
+    if (d.kind === 'carousel_slide' || d.retiredFromIdeaBank) continue;
+    const row = {};
+    for (const key of LIST_FIELDS) if (d[key] !== undefined) row[key] = plain(d[key]);
+    row.previousTasksCount = (d.previousMarketingTasks || []).length;
+    ideas.push(row);
+  }
+  ideas.sort((a, b) => String(a.code || '').localeCompare(String(b.code || '')));
+  return { ok: true, total: ideas.length, ideas };
+}
+
+/** Read-only full brief of one idea. */
+async function ideaDetail(params) {
+  const code = String(params.code || '').trim();
+  if (!/^[A-Za-z0-9_-]{3,44}$/.test(code) || Object.keys(params).length !== 1) throw new PublicationError(400, 'code مطلوب فقط');
+  const snap = await readDb().collection('contentPlans').doc(PLAN_ID).collection('assets').doc(code).get();
+  if (!snap.exists) throw new PublicationError(404, 'الفكرة غير موجودة');
+  const { integrationDraft, ...rest } = plain(snap.data());
+  return { ok: true, idea: rest };
+}
+
+const STOCK_CATEGORIES = ['بيعي - قسط', 'بيعي - كاش', 'تعريفي - بالبراند', 'تعريفي - مواصفات السيارات', 'تعريفي - بالويب سايت'];
+
+/** Read-only stock of approved + unused ideas per marketing category (same rules as the assignment screen). */
+async function ideaStock() {
+  const snap = await readDb().collection('contentPlans').doc(PLAN_ID).collection('assets').get();
+  const stock = Object.fromEntries(STOCK_CATEGORIES.map(c => [c, { approvedUnused: 0, approvedUsed: 0, pendingReview: 0, video: 0, image: 0 }]));
+  for (const doc of snap.docs) {
+    const d = doc.data();
+    if (d.kind === 'carousel_slide' || d.retiredFromIdeaBank || d.requiresVerification || d.sourceStatus === 'موقوف') continue;
+    const row = stock[String(d.marketingCategory || '')];
+    if (!row) continue;
+    if (d.reviewStatus !== 'معتمد') { if (d.reviewStatus === 'بانتظار المراجعة') row.pendingReview += 1; continue; }
+    const used = Boolean(d.marketingTaskId) || (d.previousMarketingTasks || []).length > 0;
+    if (used) { row.approvedUsed += 1; continue; }
+    row.approvedUnused += 1;
+    if (d.kind === 'video') row.video += 1; else row.image += 1;
+  }
+  const sales = ['بيعي - قسط', 'بيعي - كاش'];
+  const total = key => sales.reduce((n, c) => n + stock[c][key], 0);
+  return { ok: true, perTask: 9, videosPerTask: 4, imagesPerTask: 5, stock, salesCombined: { approvedUnused: total('approvedUnused'), video: total('video'), image: total('image') } };
+}
+
 async function ideas(params) {
   const category = String(params.category || '').trim().slice(0, 60);
   const query = String(params.query || '').trim().slice(0, 60);
@@ -110,6 +169,15 @@ export default async function handler(req, res) {
     if (operation === 'overview') {
       if (Object.keys(params).length) throw new PublicationError(400, 'هذه العملية لا تقبل مدخلات');
       return json(res, 200, await overview());
+    }
+    if (operation === 'ideas_list') {
+      if (Object.keys(params).length) throw new PublicationError(400, 'ideas_list بدون معاملات');
+      return json(res, 200, await ideasList());
+    }
+    if (operation === 'idea_detail') return json(res, 200, await ideaDetail(params));
+    if (operation === 'idea_stock') {
+      if (Object.keys(params).length) throw new PublicationError(400, 'idea_stock بدون معاملات');
+      return json(res, 200, await ideaStock());
     }
     if (operation === 'inspirations' || operation === 'ideas') {
       const allowed = operation === 'inspirations' ? ['status'] : ['category', 'query', 'limit'];
