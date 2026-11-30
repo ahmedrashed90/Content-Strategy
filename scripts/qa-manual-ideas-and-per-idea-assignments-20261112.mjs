@@ -68,8 +68,8 @@ assert(!context.__qa.sameAssignmentDraft({...oldShared,name:'changed'},normalize
 assert(context.__qa.sameAssignmentDraft({...normalizedDraft},normalizedDraft),'Current draft retries remain stable');
 const state={plan:{assets:[idea1,idea2],carousels:[],posts:[]},bridge:context.__qa.newBridgeState()};
 const bridge=state.bridge;bridge.category='تعريفي - مواصفات السيارات';bridge.selectedCodes=['MAN-V01','MAN-I02'];bridge.ideaCode='MAN-V01';
-bridge.taskTypes=[{id:'task-type',name:'تعريف'}];bridge.formats=[{id:'v',mediaKinds:['video'],name:'ريل',platform_name:'إنستجرام',aspect_ratio:'9:16',orientation:'vertical',width:null,height:null,platforms:[{code:'instagram',name:'إنستجرام'}]},
- {id:'i',mediaKinds:['image'],name:'صورة',platform_name:'إنستجرام',aspect_ratio:'4:5',orientation:'vertical',platforms:[]}];
+bridge.taskTypes=[{id:'task-type',name:'تعريف'}];bridge.formats=[{id:'v',mediaKinds:['video'],media_type:'video',name:'ريل',platform_name:'إنستجرام',aspect_ratio:'9:16',orientation:'vertical',width:null,height:null,platforms:[{code:'instagram',name:'إنستجرام'}]},
+ {id:'i',mediaKinds:['image'],media_type:'image',name:'صورة',platform_name:'إنستجرام',aspect_ratio:'4:5',orientation:'vertical',platforms:[]}];
 bridge.executors=[{user_id:'photo',department_id:'photodept',department_name:'قسم التصوير',full_name:'أحمد ناجي'},
  {user_id:'editor',department_id:'editdept',department_name:'قسم المونتاج',full_name:'محمود فؤاد'}];
 bridge.formatIdsByIdea={'MAN-V01':['v'],'MAN-I02':['i']};
@@ -129,8 +129,8 @@ const bridge2=state2.bridge;
 bridge2.category='تعريفي - مواصفات السيارات';bridge2.selectedCodes=['MAN-V01','MAN-V03'];bridge2.ideaCode='MAN-V03';
 bridge2.taskTypes=[{id:'task-type',name:'تعريف'}];
 bridge2.executors=[{user_id:'editor',department_id:'editdept',department_name:'قسم المونتاج',full_name:'محمود فؤاد'}];
-bridge2.formats=[{id:'video-reel',mediaKinds:['video'],name:'ريل',platform_name:'إنستجرام'},
- {id:'video-wide',mediaKinds:['video'],name:'عريض',platform_name:'يوتيوب'}];
+bridge2.formats=[{id:'video-reel',mediaKinds:['video'],media_type:'video',aspect_ratio:'9:16',name:'ريل',platform_name:'إنستجرام'},
+ {id:'video-wide',mediaKinds:['video'],media_type:'video',aspect_ratio:'16:9',name:'عريض',platform_name:'يوتيوب'}];
 bridge2.formatIdsByIdea={'MAN-V01':['video-reel'],'MAN-V03':['video-wide']};
 bridge2.assignmentsByIdea={
  'MAN-V01':[{assignee:'editor|editdept',dueOn:'2027-06-15'}],

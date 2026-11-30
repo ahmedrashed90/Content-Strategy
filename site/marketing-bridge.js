@@ -433,6 +433,41 @@ function placementFields(bridge,idea){
     ${p.kind==='shared'?subPlacementFields(bridge,code,'agenda',p)+subPlacementFields(bridge,code,'campaign',p)+`<small>تظهر مسودة أجندة ومسودة حملة في قسم النشر بالتسويق.</small>`:''}
   </div>`;
 }
+/** Nine-idea size mix (3 vertical videos 9:16, 1 horizontal video 16:9, 4 vertical images 4:5/9:16,
+ * 1 square image 1:1). Mirrors shared/marketing-size-mix.ts used by the Marketing server, which
+ * rejects any other mix, so this check only gives the owner the reason before sending. */
+const SIZE_MIX_QUOTA={videoVertical:3,videoHorizontal:1,imageVertical:4,imageSquare:1};
+const SIZE_MIX_LABEL={videoVertical:'فيديو رأسي 9:16',videoHorizontal:'فيديو أفقي 16:9',imageVertical:'صورة رأسية (4:5 أو 9:16)',imageSquare:'صورة مربعة 1:1'};
+export function sizeMixSlot(kind,formatIds,formats){
+  if(!formatIds?.length)return null;
+  const ratios=[];
+  for(const id of formatIds){
+    const f=formats.find(row=>row.id===id);
+    if(!f||f.media_type!==kind||!f.aspect_ratio)return null;
+    ratios.push(f.aspect_ratio);
+  }
+  if(kind==='video')return ratios.length!==1?null:ratios[0]==='9:16'?'videoVertical':ratios[0]==='16:9'?'videoHorizontal':null;
+  if(ratios.every(r=>r==='1:1'))return 'imageSquare';
+  if(ratios.every(r=>r==='4:5'||r==='9:16'))return 'imageVertical';
+  return null;
+}
+export function sizeMixProblems(slots){
+  const problems=[];
+  if(slots.some(slot=>!slot))problems.push('فيه فكرة مقاسها لا يطابق أي خانة من التوزيع المعتمد');
+  if(slots.length>9)problems.push('التاسك لا يزيد عن 9 أفكار');
+  for(const slot of Object.keys(SIZE_MIX_QUOTA)){
+    const have=slots.filter(value=>value===slot).length,need=SIZE_MIX_QUOTA[slot];
+    if(have>need)problems.push(`${SIZE_MIX_LABEL[slot]}: ${have} من أصل ${need} المسموح`);
+    else if(slots.length===9&&have<need)problems.push(`${SIZE_MIX_LABEL[slot]}: ${have} والمطلوب ${need}`);
+  }
+  return problems;
+}
+export function bridgeSizeMixProblems(state){
+  const bridge=state.bridge;
+  const slots=selectedIdeas(state).filter(row=>selectionCodes(bridge).includes(row.code))
+    .map(row=>sizeMixSlot(imageOrVideo(row),bridge.formatIdsByIdea?.[row.code]||[],bridge.formats));
+  return sizeMixProblems(slots);
+}
 export function bridgeAssignmentReady(state) {
   const {bridge,plan}=state;
   const selected=selectedIdeas(state).filter(row=>eligible(row)&&sameCategoryGroup(row.marketingCategory,bridge.category));
@@ -559,6 +594,7 @@ export function bridgePage(state) {
   const selectionCurrent=confirmed&&savedMode===bridge.mode&&JSON.stringify(savedCars)===JSON.stringify([...bridge.chosenStocks].sort());
   const ideaMissing=current?bridgeIdeaMissing(state,current.code):[];
   const ready=bridgeAssignmentReady(state);
+  const sizeMixIssues=bridgeSizeMixProblems(state);
   const typePref=bridge.category.startsWith('تعريفي')?'تعريف':bridge.category.startsWith('بيعي')?'بيع':'';
   const matching=bridge.taskTypes.filter(type=>String(type.name||'').includes(typePref));
   const taskTypeDefault=pendingDraft?.typeId||bridge.taskTypeId||(matching.length===1?matching[0].id:'');
@@ -637,9 +673,10 @@ export function bridgePage(state) {
               <section class="bridge-config-pane bridge-config-formats"><h3>${kind==='video'?'مقاس الفيديو (مقاس واحد فقط)':'مقاسات الصور'}</h3>
                 <div class="bridge-format-grid">${sizes.map(dim=>`<label class="bridge-format-option"><input type="${kind==='video'?'radio':'checkbox'}" name="format_${escape(current.code)}" value="${escape(dim.representativeId)}" ${dim.ids.some(id=>currentFormats.includes(id))?'checked':''} ${locked?'disabled':''}/><span><b>${kind==='video'?'فيديو':'صورة'} · ${escape(dim.ratio)}${dim.orientation?' · '+escape(dim.orientation):''}</b>${dim.width&&dim.height?`<small dir="ltr">${escape(dim.width)} × ${escape(dim.height)} px</small>`:''}<small>${dim.platforms?'المنصات: '+escape(dim.platforms):'بدون منصات محددة'}</small></span></label>`).join('')||'<small>لا توجد مقاسات معتمدة لهذا النوع. أضفها من إعدادات التسويق ← مقاسات المحتوى ثم حدّث المنفذين والمقاسات.</small>'}</div></section>
               <div class="bridge-editor-footer"><span>${selected.length} فكرة مختارة · ${selected.filter(idea=>taskCodes(plan,idea.code).every(code=>plan.assets.find(asset=>asset.code===code)?.creativeApprovedAt)).length} مؤكدة السيارات</span>
+                ${sizeMixIssues.length?`<div class="bridge-completion-hint is-missing" role="status">توزيع المقاسات غير مطابق (3 فيديو رأسي + 1 فيديو أفقي + 4 صور رأسية + 1 صورة مربعة): ${sizeMixIssues.map(escape).join(' · ')}</div>`:''}
                 <div class="bridge-footer-actions"><button type="button" class="btn bridge-pdf-options-button" data-action="bridge-pdf-options-open" ${bridge.busy?'disabled':''}>بيانات التقرير</button>
                 <button type="button" class="btn bridge-pdf-export" data-action="bridge-export-pdf" ${!ready||bridge.busy||bridge.pdfExporting?'disabled':''}><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>تصدير PDF</button>
-                <button type="submit" class="btn btn-primary bridge-submit" ${!ready||!taskNameValid||bridge.busy?'disabled':''}>${'إنشاء تاسك واحد يحتوي '+selected.length+' فكرة'}</button></div></div>
+                <button type="submit" class="btn btn-primary bridge-submit" ${!ready||sizeMixIssues.length||!taskNameValid||bridge.busy?'disabled':''}>${'إنشاء تاسك واحد يحتوي '+selected.length+' فكرة'}</button></div></div>
             </form>
             <form id="bridge-approval" class="bridge-config-pane bridge-config-cars"><h3>تأكيد السيارات لكل فكرة</h3>
               <label>نوع اختيار السيارات<select id="bridge-mode" name="carMode" ${pending?'disabled':''}>
@@ -716,6 +753,10 @@ export async function assignBridgeIdea(state,form) {
    const kind=imageOrVideo(idea),formatIds=formatsByIdea[idea.code];
    if(!formatIds.length||(kind==='video'&&formatIds.length!==1)||formatIds.some(id=>!bridge.formats.some(f=>f.id===id&&f.mediaKinds?.includes(kind))))
      throw Error((kind==='image'?'اختر مقاسات الصور':'اختر مقاسًا واحدًا للفيديو')+' للفكرة: '+idea.title);
+ }
+ {
+   const mixProblems=sizeMixProblems(ideas.map(idea=>sizeMixSlot(imageOrVideo(idea),formatsByIdea[idea.code],bridge.formats)));
+   if(mixProblems.length)throw Error('توزيع المقاسات غير مطابق (3 فيديو رأسي + 1 فيديو أفقي + 4 صور رأسية + 1 صورة مربعة): '+mixProblems.join('، '));
  }
  const formatsByKind=originalDraft?.formatIdsByKind||bridge.formatIdsByKind;
  // Strategy flow destination (agenda / campaign draft) per idea.

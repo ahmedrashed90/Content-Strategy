@@ -62,3 +62,23 @@ try {
  process.env.MZJ_STRATEGY_READ_KEY=oldKey;
  console.log('PASS: Firebase owner JWT, denied requests, read/assign keys, exact URLs, JSON-string body, no live calls');
 } finally {globalThis.fetch=originalFetch;}
+
+// Nine-idea size mix mirrors shared/marketing-size-mix.ts in the Marketing source.
+{
+  const { sizeMixSlot, sizeMixProblems } = await import('../site/marketing-bridge.js');
+  const assertEq = (await import('node:assert/strict')).default;
+  const F = [
+    { id: 'v1', media_type: 'video', aspect_ratio: '9:16' }, { id: 'v2', media_type: 'video', aspect_ratio: '16:9' },
+    { id: 'i1', media_type: 'image', aspect_ratio: '4:5' }, { id: 'i2', media_type: 'image', aspect_ratio: '9:16' }, { id: 'i3', media_type: 'image', aspect_ratio: '1:1' },
+  ];
+  assertEq.equal(sizeMixSlot('video', ['v1'], F), 'videoVertical');
+  assertEq.equal(sizeMixSlot('video', ['v1', 'v2'], F), null);
+  assertEq.equal(sizeMixSlot('image', ['i1', 'i2'], F), 'imageVertical');
+  assertEq.equal(sizeMixSlot('image', ['i3'], F), 'imageSquare');
+  assertEq.equal(sizeMixSlot('image', ['i3', 'i1'], F), null);
+  const nine = ['videoVertical', 'videoVertical', 'videoVertical', 'videoHorizontal', 'imageVertical', 'imageVertical', 'imageVertical', 'imageVertical', 'imageSquare'];
+  assertEq.deepEqual(sizeMixProblems(nine), []);
+  assertEq.ok(sizeMixProblems([...nine.slice(0, 8), 'imageVertical']).length);
+  assertEq.deepEqual(sizeMixProblems(['videoVertical']), []);
+  console.log('bridge size mix ok');
+}
