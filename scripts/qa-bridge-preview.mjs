@@ -12,7 +12,7 @@ state.bridge.stock=[
 ];
 state.bridge.executors=[{user_id:'a',department_id:'b',full_name:'محمود',department_name:'التسويق'},{user_id:'c',department_id:'b',full_name:'بلال',department_name:'التسويق'}];
 state.bridge.taskTypes=[{id:'type1',name:'إنشاء محتوى'}];
-state.bridge.formats=[{id:'fmt1',name:'ريلز',platform_name:'إنستجرام',width:1080,height:1920,mediaKinds:['video']},{id:'fmt2',name:'فيديو',platform_name:'تيك توك',width:1080,height:1920,mediaKinds:['video']}];
+state.bridge.formats=[{id:'fmt1',name:'فيديو · 9:16',width:null,height:null,media_type:'video',aspect_ratio:'9:16',orientation:'vertical',platforms:[{code:'instagram',name:'إنستجرام'},{code:'tiktok',name:'تيك توك'}],mediaKinds:['video']},{id:'fmt2',name:'فيديو · 16:9',width:1920,height:1080,media_type:'video',aspect_ratio:'16:9',orientation:'horizontal',platforms:[{code:'youtube',name:'يوتيوب'}],mediaKinds:['video']}];
 selectBridgeIdea(state,'V01');
 const blocked=bridgePage(state);
 if(!blocked.includes('هذه الفكرة غير معتمدة بعد')||!blocked.includes('فتح مراجعة الفكرة'))throw Error('Unreviewed idea must be gated before assignment');

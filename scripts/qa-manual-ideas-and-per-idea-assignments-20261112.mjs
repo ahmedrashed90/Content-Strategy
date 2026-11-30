@@ -68,8 +68,8 @@ assert(!context.__qa.sameAssignmentDraft({...oldShared,name:'changed'},normalize
 assert(context.__qa.sameAssignmentDraft({...normalizedDraft},normalizedDraft),'Current draft retries remain stable');
 const state={plan:{assets:[idea1,idea2],carousels:[],posts:[]},bridge:context.__qa.newBridgeState()};
 const bridge=state.bridge;bridge.category='تعريفي - مواصفات السيارات';bridge.selectedCodes=['MAN-V01','MAN-I02'];bridge.ideaCode='MAN-V01';
-bridge.taskTypes=[{id:'task-type',name:'تعريف'}];bridge.formats=[{id:'v',mediaKinds:['video'],name:'ريل',platform_name:'إنستجرام'},
- {id:'i',mediaKinds:['image'],name:'صورة',platform_name:'إنستجرام'}];
+bridge.taskTypes=[{id:'task-type',name:'تعريف'}];bridge.formats=[{id:'v',mediaKinds:['video'],name:'ريل',platform_name:'إنستجرام',aspect_ratio:'9:16',orientation:'vertical',width:null,height:null,platforms:[{code:'instagram',name:'إنستجرام'}]},
+ {id:'i',mediaKinds:['image'],name:'صورة',platform_name:'إنستجرام',aspect_ratio:'4:5',orientation:'vertical',platforms:[]}];
 bridge.executors=[{user_id:'photo',department_id:'photodept',department_name:'قسم التصوير',full_name:'أحمد ناجي'},
  {user_id:'editor',department_id:'editdept',department_name:'قسم المونتاج',full_name:'محمود فؤاد'}];
 bridge.formatIdsByIdea={'MAN-V01':['v'],'MAN-I02':['i']};
@@ -84,6 +84,8 @@ assert(html.includes('MAN-V01') && html.includes('MAN-I02'), 'Both stable idea c
 assert(html.includes('name="assignee_MAN-V01_0"'), 'Active video idea has an assignee');
 assert(!html.includes('name="assignee_MAN-I02_0"'), 'Inactive idea assignees must not clutter the workspace');
 assert(html.includes('name="format_MAN-V01"'), 'Output sizes are linked to this particular idea');
+assert(html.includes('type="radio" name="format_MAN-V01"') && html.includes('فيديو · 9:16 · رأسي') && html.includes('المنصات: إنستجرام') && !html.includes('? × ?'),
+  'Video idea shows approved size profiles (type, ratio, orientation, platforms) as a single choice, never "? × ?"');
 assert(modalApp.includes("if(action==='bridge-focus-idea')"), 'Switching ideas preserves form values in the same task');
 const bridgeCss=fs.readFileSync(new URL('../site/styles.css',import.meta.url),'utf8');
 assert(bridgeCss.includes('.bridge-editor-grid{display:grid;direction:rtl'));

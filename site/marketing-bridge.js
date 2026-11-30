@@ -29,19 +29,14 @@ export const renderStockOptions = bridge => filterStockCars(bridge.stock,bridge.
 
 const imageOrVideo = idea => idea?.kind === 'video' ? 'video' : 'image';
 const opt = (value,label,current) => `<option value="${escape(value)}" ${String(value)===String(current)?'selected':''}>${escape(label)}</option>`;
-/** Deduplicate formats by width×height so each unique dimension appears once.
- * Returns [{dimKey,width,height,ids:[...],representativeId,mediaKinds}]. */
-const deduplicateFormats = formats => {
-  const groups=new Map();
-  for(const f of formats){
-    const key=`${f.width||0}x${f.height||0}`;
-    if(!groups.has(key))groups.set(key,{dimKey:key,width:f.width,height:f.height,ids:[],representativeId:f.id,mediaKinds:new Set()});
-    const g=groups.get(key);
-    g.ids.push(f.id);
-    for(const k of (f.mediaKinds||[]))g.mediaKinds.add(k);
-  }
-  return [...groups.values()].map(g=>({...g,mediaKinds:[...g.mediaKinds]}));
-};
+const ORIENTATION_LABEL={vertical:'رأسي',horizontal:'أفقي',square:'مربع'};
+/** One option per approved size profile (type + aspect ratio + optional pixels + platforms).
+ * Returns [{dimKey,width,height,ids:[id],representativeId,mediaKinds,ratio,orientation,platforms}]. */
+const deduplicateFormats = formats => formats.map(f=>({
+  dimKey:f.id,width:f.width,height:f.height,ids:[f.id],representativeId:f.id,mediaKinds:f.mediaKinds||[],
+  ratio:f.aspect_ratio||'',orientation:ORIENTATION_LABEL[f.orientation]||'',
+  platforms:(f.platforms||[]).map(p=>p.name).join('، ')
+}));
 
 export const CAMPAIGN_CATEGORIES = ['تعريفي - بالبراند','تعريفي - بالويب سايت','تعريفي - مواصفات السيارات','بيعي - قسط','بيعي - كاش'];
 // بيعي - قسط وبيعي - كاش يُعاملان كمجموعة واحدة ويمكن جمعهما في تكليف واحد
@@ -244,7 +239,7 @@ export function bridgeIdeaMissing(state, ideaCode) {
     missing.push('المنفذون ومواعيد التسليم لكل فكرة');
   const kind=imageOrVideo(idea);
   const formats=bridge.formatIdsByIdea?.[ideaCode]||[];
-  if(!formats.length||formats.some(id=>!bridge.formats.some(row=>row.id===id&&row.mediaKinds?.includes(kind))))
+  if(!formats.length||(kind==='video'&&formats.length!==1)||formats.some(id=>!bridge.formats.some(row=>row.id===id&&row.mediaKinds?.includes(kind))))
     missing.push('مقاسات '+(kind==='video'?'الفيديو':'الصور'));
   const active=bridge.ideaCode===ideaCode;
   const assets=taskCodes(plan,ideaCode).map(code=>plan.assets.find(row=>row.code===code)).filter(Boolean);
@@ -639,8 +634,8 @@ export function bridgePage(state) {
                     ${index>0&&!locked?`<button type="button" class="btn p-small" data-action="bridge-remove-assignee" data-idea="${escape(current.code)}" data-index="${index}">إزالة</button>`:''}</div>`;
                 }).join('')}</div>
                 <button type="button" class="btn bridge-add-executor" data-action="bridge-add-assignee" data-idea="${escape(current.code)}" ${locked||rows.length>=10?'disabled':''}>+ إضافة منفذ لهذه الفكرة</button></section>
-              <section class="bridge-config-pane bridge-config-formats"><h3>مقاسات ${kind==='video'?'الفيديو':'الصور'}</h3>
-                <div class="bridge-format-grid">${sizes.map(dim=>`<label class="bridge-format-option"><input type="checkbox" name="format_${escape(current.code)}" value="${escape(dim.representativeId)}" ${dim.ids.some(id=>currentFormats.includes(id))?'checked':''} ${locked?'disabled':''}/><span dir="ltr">${escape(dim.width||'?')} × ${escape(dim.height||'?')} px</span></label>`).join('')||'<small>لا توجد مقاسات. حدّث المنفذين والمقاسات.</small>'}</div></section>
+              <section class="bridge-config-pane bridge-config-formats"><h3>${kind==='video'?'مقاس الفيديو (مقاس واحد فقط)':'مقاسات الصور'}</h3>
+                <div class="bridge-format-grid">${sizes.map(dim=>`<label class="bridge-format-option"><input type="${kind==='video'?'radio':'checkbox'}" name="format_${escape(current.code)}" value="${escape(dim.representativeId)}" ${dim.ids.some(id=>currentFormats.includes(id))?'checked':''} ${locked?'disabled':''}/><span><b>${kind==='video'?'فيديو':'صورة'} · ${escape(dim.ratio)}${dim.orientation?' · '+escape(dim.orientation):''}</b>${dim.width&&dim.height?`<small dir="ltr">${escape(dim.width)} × ${escape(dim.height)} px</small>`:''}<small>${dim.platforms?'المنصات: '+escape(dim.platforms):'بدون منصات محددة'}</small></span></label>`).join('')||'<small>لا توجد مقاسات معتمدة لهذا النوع. أضفها من إعدادات التسويق ← مقاسات المحتوى ثم حدّث المنفذين والمقاسات.</small>'}</div></section>
               <div class="bridge-editor-footer"><span>${selected.length} فكرة مختارة · ${selected.filter(idea=>taskCodes(plan,idea.code).every(code=>plan.assets.find(asset=>asset.code===code)?.creativeApprovedAt)).length} مؤكدة السيارات</span>
                 <div class="bridge-footer-actions"><button type="button" class="btn bridge-pdf-options-button" data-action="bridge-pdf-options-open" ${bridge.busy?'disabled':''}>بيانات التقرير</button>
                 <button type="button" class="btn bridge-pdf-export" data-action="bridge-export-pdf" ${!ready||bridge.busy||bridge.pdfExporting?'disabled':''}><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>تصدير PDF</button>
@@ -719,8 +714,8 @@ export async function assignBridgeIdea(state,form) {
  }));
  for(const idea of ideas){
    const kind=imageOrVideo(idea),formatIds=formatsByIdea[idea.code];
-   if(!formatIds.length||formatIds.some(id=>!bridge.formats.some(f=>f.id===id&&f.mediaKinds?.includes(kind))))
-     throw Error('اختر مقاسات '+(kind==='image'?'الصور':'الفيديو')+' للفكرة: '+idea.title);
+   if(!formatIds.length||(kind==='video'&&formatIds.length!==1)||formatIds.some(id=>!bridge.formats.some(f=>f.id===id&&f.mediaKinds?.includes(kind))))
+     throw Error((kind==='image'?'اختر مقاسات الصور':'اختر مقاسًا واحدًا للفيديو')+' للفكرة: '+idea.title);
  }
  const formatsByKind=originalDraft?.formatIdsByKind||bridge.formatIdsByKind;
  // Strategy flow destination (agenda / campaign draft) per idea.

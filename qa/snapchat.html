@@ -870,6 +870,8 @@ button,input,select,textarea{font-family:'Tajawal',Tahoma,sans-serif}
 .bridge-category-tab:hover{background:var(--cream);border-color:#b99784}
 .bridge-category-tab.active{background:var(--brown);color:var(--cream);border-color:var(--brown)}
 .bridge-category-tab.active span{background:#764b3e;color:var(--cream)}
+.bridge-usage-filter{display:flex;gap:6px;margin:0 0 12px}
+.bridge-usage-filter .bridge-category-tab{padding:8px 12px;font-size:11px;border-radius:9px}
 .bridge-table-controls{display:flex;gap:10px;align-items:end;margin:12px 0 16px}
 .bridge-table-controls label{display:grid;gap:7px;flex:1;min-width:200px;color:#583025;font-size:12px;font-weight:800}
 .bridge-table-controls input{height:43px;border:1px solid var(--line-strong);border-radius:11px;background:#fffbf5;color:var(--brown);padding:10px 13px;font:inherit;font-weight:500}
@@ -957,39 +959,97 @@ button,input,select,textarea{font-family:'Tajawal',Tahoma,sans-serif}
 @media(max-width:850px){.bridge-assignee-row{grid-template-columns:1fr}.bridge-assignee-role{padding:0}}
 
 /* ─── Inspirations ─────────────────────────────────────────────── */
-.ins-workflow-banner{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 20px;background:linear-gradient(115deg,var(--brown) 0%,#603329 100%);color:#fff5eb;border-radius:var(--radius);margin:16px 0}
-.ins-workflow-banner span{font-size:11px;color:#e9cbb9;font-weight:800}
-.ins-workflow-banner strong{display:block;font-size:13px;margin-top:4px;line-height:2}
-.ins-workflow-banner i{color:#d4a68e;margin:0 4px}
-.ins-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:16px 0}
-.ins-kpi{padding:18px 16px;text-align:center;cursor:pointer;border:2px solid transparent;transition:.15s}
-.ins-kpi strong{display:block;font-size:28px;margin-bottom:4px}
-.ins-kpi span{font-size:12px;color:var(--muted);font-weight:700}
-.ins-kpi-active{border-color:var(--brown);background:var(--cream)}
-.ins-kpi:hover{transform:translateY(-1px);box-shadow:0 5px 14px #4a211c13}
-.ins-filters{display:flex;gap:14px;align-items:end;margin-bottom:16px}
-.ins-filters label{display:grid;gap:6px;font-size:12px;font-weight:700;color:var(--muted)}
-.ins-filters select{min-height:40px;border:1px solid var(--line);border-radius:9px;padding:0 12px;font:inherit;background:var(--paper)}
-.ins-grid{display:grid;gap:14px;margin-top:16px}
-.ins-card{padding:20px 22px}
-.ins-card-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
-.ins-date{font-size:11px;color:var(--muted);margin-right:auto;font-weight:700}
-.ins-text{font-size:14px;line-height:2;margin:0 0 10px;white-space:pre-wrap;word-break:break-word}
-.ins-tags{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
-.ins-tag{display:inline-block;padding:4px 10px;background:var(--cream);border:1px solid var(--line-soft);border-radius:7px;font-size:11px;font-weight:700;color:var(--brown-light)}
-.ins-card-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.ins-gen-count{font-size:12px;color:var(--muted);font-weight:700}
-.ins-notes{font-size:12px;color:var(--muted);margin-top:6px}
-.ins-empty{padding:40px;text-align:center}
-.ins-empty h2{margin:0 0 8px}
-.ins-empty p{color:var(--muted);margin:0}
-.ins-form-panel{padding:24px;margin-bottom:16px}
-.ins-form{display:grid;gap:16px;margin-top:14px}
-.ins-form label{display:grid;gap:6px;font-size:13px;font-weight:700}
-.ins-form textarea,.ins-form input,.ins-form select{width:100%;border:1px solid var(--line);border-radius:9px;padding:10px 12px;font:inherit;background:var(--paper)}
-.ins-form textarea{resize:vertical;min-height:90px}
-.ins-char-count{font-size:11px;color:var(--muted);text-align:left;direction:ltr}
-@media(max-width:700px){.ins-kpis{grid-template-columns:repeat(2,1fr)}.ins-card-foot{flex-direction:column;align-items:stretch}}
+/* Inspiration studio: compact toolbar, one list surface and one request editor. */
+.ins-workspace{display:grid;gap:16px;min-width:0;color:var(--brown-deep)}
+.ins-hero{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:23px 26px;border-radius:var(--radius);background:linear-gradient(112deg,var(--brown-deep),var(--brown-light));color:#fff7ef;box-shadow:var(--shadow)}
+.ins-hero-mark{font-size:10px;font-weight:800;letter-spacing:2px;color:#e6c8b4;display:block;direction:ltr;text-align:right}
+.ins-hero h1{font-size:clamp(22px,2.4vw,31px);line-height:1.4;margin:5px 0 0;font-weight:900;color:inherit}
+.ins-hero-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ins-workspace .ins-hero .btn{min-height:40px;white-space:nowrap;border:1px solid #ffffff42;background:#ffffff13;color:#fff7ef;box-shadow:none}
+.ins-workspace .ins-hero .btn-primary{background:#f3e8dc;color:#4a211c;border-color:#f3e8dc}
+.ins-list-surface,.ins-form-panel{min-width:0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+.ins-list-toolbar{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 18px;border-bottom:1px solid var(--line)}
+.ins-kpis{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding:4px;background:var(--surface-tinted);border:1px solid var(--line-soft);border-radius:12px;min-width:0}
+.ins-kpi{display:flex;align-items:center;gap:8px;border:1px solid transparent;background:transparent;color:var(--brown);padding:8px 12px;border-radius:9px;font:700 12px var(--font-family);white-space:nowrap;min-height:38px}
+.ins-kpi strong{font-size:15px;line-height:1;font-variant-numeric:tabular-nums}
+.ins-kpi-active{background:var(--brown);color:#fff7ef;border-color:var(--brown)}
+.ins-kpi:not(.ins-kpi-active):hover{background:var(--surface-warm)}
+.ins-type-select{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:800;color:var(--muted);white-space:nowrap}
+.ins-type-select select{max-width:100%;min-height:36px;padding:6px 10px;border:1px solid var(--line);border-radius:9px;background:var(--paper);color:var(--brown);font:inherit}
+.ins-grid{display:grid;min-width:0}
+.ins-card{display:grid;grid-template-columns:minmax(0,1fr) minmax(120px,.22fr) auto;align-items:center;gap:18px;padding:18px 21px;border-bottom:1px solid var(--line-soft);min-width:0}
+.ins-card:last-child{border-bottom:0}
+.ins-card:hover{background:var(--surface-hover)}
+.ins-item-main{min-width:0}
+.ins-card-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.ins-text{font-size:16px;line-height:1.65;font-weight:800;margin:0;color:var(--brown-deep);white-space:pre-wrap;overflow-wrap:anywhere}
+.ins-request{font-size:12px;line-height:1.8;color:var(--muted);margin-top:3px;overflow-wrap:anywhere}
+.ins-tags{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}
+.ins-tag{display:inline-block;padding:3px 8px;background:var(--cream);border-radius:6px;font-size:11px;font-weight:700;color:var(--brown-light)}
+.ins-item-meta{display:grid;gap:7px;justify-items:start;padding-inline:13px;border-inline-start:1px solid var(--line-soft)}
+.ins-date{font-size:12px;color:var(--muted);font-weight:700}
+.ins-gen-count{font-size:11px;color:var(--brown-light);font-weight:700;white-space:nowrap}
+.ins-gen-count strong{font-size:18px;color:var(--brown);margin-inline-end:3px}
+.ins-card-foot{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap}
+.ins-empty{padding:36px 16px;text-align:center;color:var(--muted);font-size:13px;font-weight:700}
+.ins-grid>.notice{margin:14px 18px}
+.ins-form-panel{padding:21px 23px}
+.ins-form-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:19px}
+.ins-form-heading h2{margin:0;font-size:19px;font-weight:900;color:var(--brown)}
+.ins-form{display:grid;gap:17px;margin:0}
+.ins-form-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(105px,160px);gap:14px}
+.ins-form .ins-form-row label,.ins-form label{font-size:12px;font-weight:800;color:var(--brown-light)}
+.ins-form input:not([type=checkbox]),.ins-form select{border-color:var(--line);background:var(--surface-tinted);color:var(--brown);font-size:14px;padding:10px 12px;min-height:42px}
+.ins-fieldset{border:0;padding:0;margin:0;min-width:0}
+.ins-fieldset legend{font-size:12px;font-weight:800;color:var(--brown-light);padding:0 0 8px}
+.ins-choice-row{display:flex;flex-wrap:wrap;gap:7px}
+.ins-form .ins-check{display:flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:10px;padding:9px 13px;cursor:pointer;background:var(--surface-tinted);color:var(--brown);white-space:normal;min-height:38px}
+.ins-form .ins-check:has(input:checked){background:var(--surface-active);border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.ins-form input[type=checkbox]{width:16px;height:16px;margin:0;flex-shrink:0;accent-color:var(--accent)}
+.ins-form-bottom{display:flex;align-items:flex-start;flex-wrap:wrap;gap:12px 22px;padding-top:12px;border-top:1px solid var(--line-soft)}
+.ins-form .ins-people{display:flex;align-items:center;gap:8px;min-height:28px}
+.ins-optional{flex:1;min-width:min(100%,170px);color:var(--muted);font-size:12px;font-weight:700}
+.ins-optional summary{cursor:pointer;padding:5px 0}
+.ins-optional input{margin-top:6px}
+.ins-form-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-start}
+.ins-form-actions .btn-primary{min-width:145px}
+.ins-knowledge{padding:15px 18px}
+.ins-knowledge>.ins-card-head{justify-content:space-between;margin:0}
+.ins-knowledge .p-edit-form{margin-top:16px}
+@media(max-width:900px){.ins-list-toolbar{flex-wrap:wrap}.ins-card{grid-template-columns:minmax(0,1fr) auto;gap:9px 12px}.ins-item-meta{border:0;padding:0;grid-column:1;grid-row:2;display:flex;flex-wrap:wrap;align-items:center}.ins-card-foot{grid-column:2;grid-row:1/span 2}}
+@media(max-width:560px){.ins-hero{align-items:stretch;flex-direction:column;padding:18px;gap:14px}.ins-list-toolbar{padding:12px;gap:9px}.ins-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}.ins-kpi{justify-content:space-between;padding:8px 10px}.ins-type-select{width:100%;justify-content:space-between}.ins-form-panel{padding:15px}.ins-form-row{grid-template-columns:1fr}.ins-form .ins-check{font-size:12px;padding:8px 10px}.ins-card{padding:14px;grid-template-columns:1fr}.ins-item-meta,.ins-card-foot{grid-column:1;grid-row:auto}.ins-card-foot{justify-content:flex-start}.ins-knowledge{padding:12px}}
+
+/* Authenticated shell: loading never prevents navigation to other screens. */
+.strategy-loading{min-height:150px;display:flex;align-items:center;justify-content:center;gap:10px;padding:30px;color:var(--muted);font-size:14px;border:1px solid var(--line);border-radius:var(--radius);background:var(--paper)}
+.strategy-loading .ic{color:var(--accent);animation:strategy-spin 1.2s linear infinite}
+@keyframes strategy-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.strategy-loading .ic{animation:none}}
+
+/* New-idea inbox: only this anchor updates on Firestore events, not active forms. */
+.idea-notification-anchor{position:relative;flex-shrink:0}
+.idea-bell{position:relative;display:grid;place-items:center;width:38px;height:38px;border:1px solid var(--line);border-radius:11px;color:var(--brown);background:var(--paper)}
+.idea-bell:hover,.idea-bell[aria-expanded=true]{background:var(--surface-active);border-color:var(--accent-border)}
+.idea-bell-count{position:absolute;top:-5px;inset-inline-end:-5px;padding:2px 4px;min-width:18px;min-height:18px;background:#ad3843;color:#fff;font-size:10px;font-weight:900;border:2px solid var(--paper);border-radius:12px;text-align:center;line-height:12px}
+.idea-notice-panel{position:absolute;inset-inline-end:0;top:calc(100% + 12px);width:min(390px,calc(100vw - 28px));border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--paper);box-shadow:0 14px 42px rgba(74,33,28,.18);z-index:21;color:var(--brown-deep)}
+.idea-notice-panel>header{display:flex;align-items:center;gap:8px;padding:14px;border-bottom:1px solid var(--line);background:var(--surface-tinted)}
+.idea-notice-panel>header>div{flex:1;display:grid;gap:3px;min-width:0}
+.idea-notice-panel>header strong{font-size:17px;color:var(--brown)}
+.idea-notice-panel>header small{color:var(--muted);font-size:11px}
+.idea-notice-close{border:0;background:transparent;color:var(--brown);padding:5px;display:grid;place-items:center;border-radius:6px}
+.idea-notice-list{max-height:min(470px,60vh);overflow:auto}
+.idea-notice-row{display:flex;align-items:center;gap:10px;text-align:right;width:100%;border:0;border-bottom:1px solid var(--line-soft);padding:13px 14px;background:var(--paper);color:var(--brown);font:inherit}
+.idea-notice-row.is-unread{background:var(--surface-active)}
+.idea-notice-row:hover{background:var(--surface-warm)}
+.idea-notice-row:last-child{border-bottom:0}
+.idea-notice-detail{display:grid;flex:1;min-width:0;gap:5px}
+.idea-notice-detail strong{font-size:13px;font-weight:800;overflow-wrap:anywhere}
+.idea-notice-detail small{font-size:11px;color:var(--muted)}
+.idea-notice-dot{height:8px;width:8px;flex:0 0 8px;border-radius:50%;background:transparent;border:1px solid var(--line-strong)}
+.is-unread .idea-notice-dot{background:var(--accent);border-color:var(--accent)}
+.idea-notice-empty{padding:20px 14px;text-align:center;color:var(--muted);font-size:12px}
+.idea-new-label{display:inline-block;border:1px solid var(--accent-border);background:var(--surface-active);color:var(--brown);font-size:11px;font-weight:800;border-radius:8px;padding:3px 8px}
+.ideas-controls-center .ideas-source-tabs{margin:0}
+@media(max-width:640px){.top-actions .small-pill{display:none}.ideas-controls-center .ideas-source-tabs{max-width:100%;overflow:auto}.ideas-source-tab{padding:8px 10px;font-size:12px;white-space:nowrap}}
 
 
 /* MZJ interface: shared controls, light cards and page chrome */
@@ -1019,10 +1079,6 @@ input,select,textarea{accent-color:var(--accent)}
 .archive-card{background:var(--paper);border-top:3px solid #aa7968}
 .agenda-strategy-panel{margin:0 0 17px;background:var(--paper);border:1px solid var(--line)}
 .agenda-kpis>div{background:#fcf7f4;border-color:var(--line)}
-.ins-kpi{background:var(--paper);border:1px solid var(--line);border-radius:14px}
-.ins-kpi-active{background:var(--surface-active);border-color:var(--accent)}
-.ins-filters{margin-top:10px}
-.ins-form-panel,.ins-card{background:var(--paper)}
 
 /* Publication calendar: an airy month grid and an independent daily details pane. */
 .calendar-workspace{background:var(--paper);border-color:var(--line);box-shadow:var(--shadow);border-radius:18px}
@@ -1264,87 +1320,121 @@ body:has(.manual-idea-overlay){overflow:hidden}
 .bridge-studio-toolbar .bridge-top-categories .bridge-category-tab{min-height:39px!important;min-width:0!important;padding:7px 7px!important;font-size:11px!important;gap:6px!important;white-space:nowrap!important}
 .bridge-studio-toolbar .bridge-toolbar-actions{display:flex;align-items:center;justify-content:center;flex:0 0 auto;min-height:0;margin:0!important}
 .bridge-studio-toolbar .bridge-toolbar-actions .btn{min-height:39px;padding:7px 12px;font-size:11px;white-space:nowrap}
-/* Unified wide task creation workspace: category bar + narrow approved-idea rail. */
-.bridge-studio{display:grid;gap:15px;direction:rtl;min-width:0}
-.bridge-top-categories{display:flex!important;flex-wrap:nowrap!important;gap:9px!important;overflow-x:auto!important;padding:8px 2px 14px!important;margin:0!important;scrollbar-width:thin}
-.bridge-top-categories .bridge-category-tab{display:flex!important;flex-direction:row!important;min-height:47px!important;white-space:nowrap!important;min-width:max-content!important;padding:10px 15px!important;gap:8px;align-items:center!important;font-size:13px!important}
-.bridge-studio-layout{display:grid;grid-template-columns:minmax(225px,20%) minmax(0,1fr);gap:14px;align-items:start;min-width:0;direction:rtl}
-.bridge-studio-sidebar,.bridge-studio-workspace{border:1px solid var(--line);border-radius:16px;background:var(--paper);padding:16px;min-width:0;box-shadow:0 5px 20px var(--card-shadow-color)}
-.bridge-studio-sidebar{max-height:calc(100dvh - 226px);min-height:420px;display:flex;flex-direction:column;gap:10px;position:sticky;top:10px}
-.bridge-studio-sidebar .bridge-table-heading{display:flex;justify-content:space-between;align-items:center;gap:7px}
-.bridge-studio-sidebar h2{font-size:16px;margin:0}
+/* Create assignments: one readable compact workspace, exact existing field names.
+   The category bar and the action buttons stay in view; long stock and idea
+   lists scroll INSIDE their cards, not through the entire page. */
+.bridge-studio{display:grid;gap:12px;direction:rtl;min-width:0}
+.bridge-studio-layout{display:grid;grid-template-columns:minmax(235px,22%) minmax(0,1fr);gap:12px;min-width:0;direction:rtl}
+.bridge-studio-sidebar,.bridge-studio-workspace{border:1px solid var(--line);border-radius:16px;background:var(--paper);padding:12px;min-width:0;box-shadow:0 5px 18px var(--card-shadow-color)}
+.bridge-studio-sidebar{display:flex;flex-direction:column;gap:9px;min-height:0}
+.bridge-studio-sidebar .bridge-table-heading{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.bridge-studio-sidebar .bridge-table-heading h2{font-size:15px;margin:0}
 .bridge-studio-sidebar .bridge-table-controls{display:flex;gap:6px;align-items:end;flex-wrap:wrap}
-.bridge-studio-sidebar .bridge-table-controls label{font-size:11px;min-width:130px;flex:1}
-.bridge-studio-sidebar .bridge-table-controls input{width:100%;min-height:39px}
-.bridge-studio-sidebar .bridge-approved-list{flex:1;overflow-y:auto;min-height:0;display:flex;flex-direction:column;gap:7px;padding-inline-end:3px}
-.bridge-studio-sidebar .bridge-idea-option{display:flex;flex-direction:row;align-items:center;gap:7px;padding:9px 10px;flex-shrink:0}
-.bridge-idea-open{display:grid;gap:5px;flex:1;min-width:0;text-align:right;color:var(--brown);background:transparent;border:0;cursor:pointer;padding:0;font:inherit}
-.bridge-idea-open strong{font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.bridge-studio-sidebar .bridge-table-controls label{font-size:11px;flex:1;min-width:125px}
+.bridge-studio-sidebar .bridge-table-controls input{width:100%;min-height:36px}
+.bridge-studio-sidebar .bridge-approved-list{display:flex;flex-direction:column;gap:6px;padding-inline-end:2px;min-height:0;overflow-y:auto;scrollbar-width:thin}
+.bridge-studio-sidebar .bridge-idea-option{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:8px;border:1px solid var(--line);border-radius:10px}
+.bridge-studio-sidebar .bridge-idea-option.bridge-idea-selected{border-color:var(--brown);background:var(--surface-warm)}
+.bridge-idea-open{display:grid;gap:3px;flex:1;min-width:0;text-align:right;color:var(--brown);background:transparent;border:0;cursor:pointer;padding:0;font:inherit}
+.bridge-idea-open strong{font-size:11.5px;line-height:1.5;overflow-wrap:anywhere}
 .bridge-idea-open small{font-size:10px;color:var(--muted)}
-.bridge-idea-code{font-family:monospace;font-size:11px;direction:ltr;text-align:right;color:var(--accent);font-weight:800}
+.bridge-idea-code{font-family:ui-monospace,Consolas,monospace;font-size:10px;direction:ltr;text-align:right;color:var(--accent);font-weight:800}
 .bridge-idea-select-label{margin:0;display:flex;align-items:center;justify-content:center;cursor:pointer}
 .bridge-idea-select-label input{width:18px;height:18px;accent-color:var(--brown)}
-.bridge-selected-summary{display:flex;align-items:center;gap:5px;font-size:11px;background:var(--surface-warm);border-radius:8px;padding:9px}
-.bridge-studio-workspace{display:grid;gap:15px}
-.bridge-studio-header{display:flex;align-items:start;justify-content:space-between;gap:15px;border-bottom:1px solid var(--line);padding-bottom:14px}
-.bridge-studio-header h2{font-size:22px;line-height:1.4;margin:4px 0}
-.bridge-studio-header p{color:var(--muted);font-size:12px;margin:0}
-.bridge-studio-header small{font-size:11px}
-.bridge-studio-empty{min-height:360px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:10px;color:var(--muted)}
-.bridge-editor-grid{display:grid;direction:rtl;grid-template-columns:minmax(155px,.66fr) minmax(210px,1fr) minmax(290px,1.45fr);grid-template-areas:"type assignees cars" "formats formats cars" "footer footer footer";gap:12px;align-items:stretch;min-width:0}
+.bridge-selected-summary{font-size:11px;background:var(--surface-warm);border-radius:9px;padding:8px}
+.bridge-studio-workspace{display:flex;flex-direction:column;gap:10px;min-height:0;min-width:0}
+.bridge-studio-header{display:flex;align-items:start;justify-content:space-between;gap:14px;border-bottom:1px solid var(--line);padding-bottom:9px;flex:0 0 auto}
+.bridge-studio-header h2{font-size:17px;line-height:1.4;margin:2px 0}
+.bridge-studio-header p,.bridge-studio-header small{color:var(--muted);font-size:11px;margin:0}
+.bridge-studio-empty{min-height:250px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:10px;color:var(--muted)}
+.bridge-editor-grid{display:grid;direction:rtl;grid-template-columns:minmax(220px,.95fr) minmax(218px,1fr) minmax(268px,1.3fr);grid-template-areas:'type assignees cars' 'formats formats cars' 'footer footer footer';grid-template-rows:minmax(0,1fr) minmax(0,.32fr) auto;gap:9px;align-items:stretch;min-height:0;min-width:0;flex:1}
 .bridge-assignment-form{display:contents}
-.bridge-config-pane{border:1px solid var(--line);border-radius:12px;padding:13px;background:var(--surface-tinted);display:flex;flex-direction:column;gap:11px;min-width:0}
-.bridge-config-pane h3{font-size:14px;line-height:1.6;margin:0;color:var(--brown)}
-.bridge-config-pane label{display:grid;gap:6px;font-size:11px;font-weight:800;color:var(--brown)}
-.bridge-config-pane input,.bridge-config-pane select{width:100%;min-width:0;min-height:42px;border:1px solid var(--line-strong);border-radius:9px;background:var(--paper);color:var(--brown);padding:8px;font:inherit;font-size:12px}
-.bridge-config-type{grid-area:type}
-.bridge-config-assignees{grid-area:assignees}
-.bridge-config-cars{grid-area:cars}
-.bridge-config-formats{grid-area:formats}
-.bridge-config-assignees .bridge-assignees{padding:0;margin:0;display:grid;gap:10px;border:0;background:transparent}
-.bridge-config-assignees .bridge-assignee-row{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;border:1px solid var(--line);border-radius:10px;background:var(--paper);padding:9px}
+.bridge-config-pane{display:flex;flex-direction:column;gap:8px;min-height:0;min-width:0;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--surface-tinted)}
+.bridge-config-pane h3{flex:0 0 auto;font-size:12.5px;line-height:1.55;margin:0;color:var(--brown)}
+.bridge-config-pane label{display:grid;gap:5px;font-size:11px;font-weight:800;color:var(--brown)}
+.bridge-config-pane input,.bridge-config-pane select{width:100%;min-width:0;min-height:35px;border:1px solid var(--line-strong);border-radius:8px;background:var(--paper);color:var(--brown);padding:6px 9px;font:inherit;font-size:11.5px}
+.bridge-config-type{grid-area:type;overflow-y:auto;scrollbar-width:thin}
+.bridge-config-assignees{grid-area:assignees;overflow:hidden}
+.bridge-config-cars{grid-area:cars;overflow:hidden}
+.bridge-config-formats{grid-area:formats;overflow:hidden}
+.bridge-config-assignees .bridge-assignees{padding:0;margin:0;display:grid;gap:7px;border:0;background:transparent;flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin}
+.bridge-config-assignees .bridge-assignee-row{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;border:1px solid var(--line);border-radius:10px;background:var(--paper);padding:8px}
 .bridge-config-assignees .bridge-assignee-row small{font-size:10px;color:var(--muted)}
-.bridge-config-assignees .bridge-add-executor{font-size:11px;white-space:normal;padding:10px}
-.bridge-config-cars .bridge-car-list{display:grid;grid-template-columns:minmax(0,1fr);max-height:420px;min-height:210px;overflow-y:auto;overflow-x:hidden;align-content:start}
-.bridge-config-cars .bridge-car-option{display:flex!important;flex-direction:row!important;align-items:center;gap:10px;width:100%;min-width:0;min-height:58px;box-sizing:border-box;white-space:normal}
-.bridge-config-cars .bridge-car-option input[type="checkbox"]{width:18px!important;min-width:18px!important;height:18px!important;min-height:18px!important;flex:0 0 18px;padding:0;margin:0;accent-color:var(--brown)}
-.bridge-config-cars .bridge-car-copy{display:grid;flex:1 1 auto;min-width:0;max-width:100%;width:auto;white-space:normal;overflow-wrap:break-word;word-break:normal}
+.bridge-config-assignees .bridge-add-executor{font-size:11px;white-space:normal;padding:9px}
+.bridge-config-cars .bridge-car-list{display:grid;grid-template-columns:minmax(0,1fr);flex:1 1 auto;min-height:90px;overflow-y:auto;overflow-x:hidden;align-content:start;scrollbar-width:thin}
+.bridge-config-cars .bridge-car-option{display:flex!important;flex-direction:row!important;align-items:center;gap:9px;width:100%;min-width:0;min-height:47px;box-sizing:border-box;white-space:normal;padding:6px!important}
+.bridge-config-cars .bridge-car-option input[type='checkbox']{width:17px!important;min-width:17px!important;height:17px!important;min-height:17px!important;flex:0 0 17px;padding:0;margin:0;accent-color:var(--brown)}
+.bridge-config-cars .bridge-car-copy{display:grid;flex:1;min-width:0;max-width:100%;overflow-wrap:break-word}
 .bridge-config-cars .bridge-stock-summary{font-size:11px}
-.bridge-config-cars .bridge-confirm{margin-top:auto;font-size:12px;white-space:normal}
-.bridge-config-formats .bridge-format-grid{display:grid;grid-template-columns:1fr;gap:8px;max-height:370px;overflow:auto}
-.bridge-config-formats .bridge-format-option{display:flex!important;flex-direction:row!important;gap:8px!important;align-items:center!important;font-size:11px!important;padding:8px!important}
+.bridge-config-cars .bridge-confirm{flex:0 0 auto;margin-top:0;font-size:11.5px;padding:10px;white-space:normal}
+.bridge-config-formats .bridge-format-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:7px;flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin}
+.bridge-config-formats .bridge-format-option{display:flex!important;align-items:center;gap:6px!important;font-size:10.5px!important;padding:6px!important;min-height:0;line-height:1.5}
 .bridge-config-formats .bridge-format-option input{width:16px;min-width:16px;height:16px;min-height:16px}
-.bridge-editor-footer{grid-area:footer;display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid var(--line);padding-top:12px;font-size:11px}
-.bridge-editor-footer .bridge-submit{min-height:45px;font-size:12px}
-@media(max-width:1350px){.bridge-editor-grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"type assignees" "cars cars" "formats formats" "footer footer"}}
-@media(max-width:850px){.bridge-studio-layout{grid-template-columns:minmax(0,1fr)}.bridge-studio-sidebar{position:static;max-height:280px;min-height:0}.bridge-studio-sidebar .bridge-approved-list{max-height:160px}.bridge-editor-grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"type assignees" "cars cars" "formats formats" "footer footer"}}
-@media(max-width:620px){.bridge-editor-grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"type" "assignees" "cars" "formats" "footer"}.bridge-editor-footer{flex-direction:column;align-items:stretch}.bridge-studio-header h2{font-size:18px}}
+.bridge-editor-footer{grid-area:footer;display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;padding:8px 0 0;border-top:1px solid var(--line);background:var(--paper);font-size:11px}
+.bridge-editor-footer .bridge-submit{min-height:40px;font-size:12px}
+.bridge-footer-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:7px;min-width:0}
+.bridge-footer-actions .btn{min-height:40px;font-size:12px;white-space:normal}
+.bridge-pdf-export{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.bridge-pdf-export svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.bridge-pdf-dialog{width:min(440px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;padding:0;border:1px solid var(--line-strong);border-radius:14px;background:var(--paper);color:var(--brown-deep);box-shadow:0 20px 60px #0004;direction:rtl}
+.bridge-pdf-dialog::backdrop{background:#25140fcc}
+.bridge-pdf-dialog-inner{display:grid;gap:12px;padding:20px}
+.bridge-pdf-dialog-inner h2{margin:0;font-size:18px}
+.bridge-pdf-dialog-inner p{margin:0;font-size:12px;color:var(--muted);line-height:1.6}
+.bridge-pdf-dialog-inner label{display:grid;gap:5px;font-size:12px;font-weight:700;min-width:0}
+.bridge-pdf-dialog-inner input{width:100%;min-width:0}
+.bridge-pdf-date-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.bridge-pdf-dialog-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
 
-/* Desktop task workspace: fill the open viewport instead of a very tall page.
-   Long lists (stock, sizes and approved ideas) retain their own accessible scroll. */
-@media (min-width:1351px) and (min-height:720px){
-  .content:has(.bridge-studio-toolbar){padding-top:12px;padding-bottom:10px}
-  .bridge-studio-layout{height:calc(100dvh - 146px);min-height:0;align-items:stretch}
-  .bridge-studio-sidebar,.bridge-studio-workspace{height:100%;max-height:none;min-height:0;overflow:hidden;position:static}
-  .bridge-studio-sidebar{padding:12px;gap:8px}
-  .bridge-studio-workspace{display:flex;flex-direction:column;gap:10px;padding:12px}
-  .bridge-studio-header{flex:0 0 auto;gap:8px;padding-bottom:8px}
-  .bridge-studio-header h2{font-size:18px;margin:2px 0}
-  .bridge-editor-grid{flex:1;min-height:0;grid-template-rows:minmax(0,1.12fr) minmax(0,1fr) auto;gap:9px}
-  .bridge-config-pane{min-height:0;overflow:hidden;gap:7px;padding:10px}
-  .bridge-config-assignees .bridge-assignees{flex:1;min-height:0;max-height:none;overflow-y:auto;scrollbar-width:thin}
-  .bridge-config-formats .bridge-format-grid{flex:1;min-height:0;max-height:none;overflow-y:auto;scrollbar-width:thin}
-  .bridge-config-cars .bridge-car-list{flex:1;min-height:0;max-height:none;overflow-y:auto;scrollbar-width:thin}
-  .bridge-config-cars .bridge-confirm{flex:0 0 auto}
-  .bridge-editor-footer{padding-top:8px}
+.bridge-placement{display:grid;gap:9px;margin-top:8px;padding-top:9px;border-top:1px dashed var(--line)}
+.bridge-placement label{display:grid;gap:5px}.bridge-placement small{color:var(--muted)}
+.bridge-placement-name{display:grid;gap:6px}
+.bridge-placement-delete{justify-self:start;font-size:10px!important;padding:5px 9px!important;color:#913b2c!important;border-color:#e8c4b8!important;background:#fff7f4!important}
+.bridge-shared-sub{min-width:0;padding:9px;border:1px solid var(--line-strong);border-radius:10px}
+.bridge-shared-sub legend{font-size:11px;font-weight:900}
+.bridge-completion-hint{font-size:10px;line-height:1.5;padding:7px 9px;border:1px solid #c5decb;border-radius:9px;background:#edf6ee;color:#245d37}
+.bridge-completion-hint.is-missing{background:#fff4ee;border-color:#e8bba6;color:#8b3c27}
+.bridge-drafts-panel{position:fixed;z-index:44;top:116px;right:calc(var(--sidebar-width) + 30px);width:min(680px,calc(100vw - var(--sidebar-width) - 60px));max-height:70dvh;display:flex;flex-direction:column;gap:12px;border:1px solid var(--line-strong);border-radius:16px;padding:15px;background:var(--paper);box-shadow:0 22px 50px rgba(41,18,13,.2)}
+.bridge-drafts-panel header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.bridge-drafts-items{display:grid;gap:7px;overflow-y:auto;min-height:0}
+.bridge-saved-draft{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:11px;border:1px solid var(--line);border-radius:10px}
+.bridge-saved-draft div{flex:1;min-width:120px;display:grid;gap:2px}.bridge-saved-draft small{color:var(--muted);font-size:10px}
+.bridge-saved-draft button{min-height:34px}
+.prior-task-expandable{display:grid;gap:8px}.prior-task-open{border:0;background:transparent;color:var(--brown);text-align:right;display:flex;align-items:center;justify-content:space-between;gap:8px;font:inherit;cursor:pointer}
+.prior-task-open small{color:var(--muted);font-size:10px}.prior-task-details{display:grid;gap:7px;border-top:1px solid var(--line);padding-top:8px}
+.prior-task-details>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;font-size:11px}
+@media(min-width:1200px) and (min-height:680px){
+  .content:has(.bridge-studio-toolbar){padding-top:10px;padding-bottom:10px}
+  .bridge-studio-layout{height:calc(100dvh - 170px);min-height:440px}
+  .bridge-studio-sidebar,.bridge-studio-workspace{height:100%;overflow:hidden}
 }
-@media (max-width:700px){
-  .bridge-studio-toolbar{gap:7px;margin-bottom:10px}
-  .bridge-studio-toolbar .bridge-top-categories{justify-content:center;flex:1 1 100%;gap:5px!important}
-  .bridge-studio-toolbar .bridge-toolbar-actions{flex:1 1 100%}
-  .bridge-studio-toolbar .bridge-toolbar-actions .btn{white-space:normal}
+@media(max-width:1199px){
+  .bridge-editor-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:'type assignees' 'cars formats' 'footer footer';grid-template-rows:minmax(0,1fr) minmax(0,.75fr) auto}
+  .bridge-studio-layout{min-height:560px}
 }
+@media(max-width:850px){
+  .bridge-studio-layout{grid-template-columns:minmax(0,1fr);height:auto}
+  .bridge-studio-sidebar{height:260px}.bridge-studio-workspace{min-height:680px}
+  .bridge-editor-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .bridge-drafts-panel{right:12px;width:calc(100vw - 24px)}
+}
+@media(max-width:620px){
+  .bridge-studio-workspace{min-height:0}
+  .bridge-editor-grid{display:flex;flex-direction:column}
+  .bridge-config-pane{max-height:420px;min-height:150px}
+  .bridge-config-cars{min-height:340px}
+  .bridge-editor-footer{flex-direction:column;align-items:stretch}
+  .bridge-studio-toolbar .bridge-toolbar-actions{flex-wrap:wrap;gap:6px}
+  .prior-task-details>div{grid-template-columns:1fr}
+}
+
+/* Ideas: «تم الاستخدام / لم يتم الاستخدام» beside the review status. */
+.plan-pill.p-used{background:#e8f1ff;color:#1f4f8f;border-color:#bcd3f3}
+.plan-pill.p-unused{background:#f7f1ec;color:#7a5a4b;border-color:#e3d3c6}
+.bridge-placement-name{display:grid;gap:6px}
+.bridge-placement-delete{justify-self:start;font-size:11px!important;padding:5px 10px!important;color:#a0402d!important;border-color:#e8c4b8!important;background:#fff7f4!important}
 </style>
+  <link rel="stylesheet" href="./publication.css" />
   <script src="./theme-manager.js"></script>
 </head>
 <body>
@@ -1380,13 +1470,14 @@ body:has(.manual-idea-overlay){overflow:hidden}
     <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="5"/><path d="m12 11 9-9"/><path d="m17 6 3 3"/><path d="m14 9 3 3"/></symbol>
     <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 22V3"/><path d="M5 4c7-4 9 4 16 0v12c-7 4-9-4-16 0"/></symbol>
     <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 2h8l5 5v15H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z"/><path d="M14 2v6h5M8 12h7M8 16h7"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
   </svg>
   <div id="app"><div class="shell"><div class="side-scrim " data-action="close-menu"></div>
   <aside class="sidebar " aria-label="القائمة الرئيسية">
     <div class="brand"><span class="wordmark">MZJ</span><span class="brand-ar">محمد ذعار العجمي للسيارات</span><span class="brand-sub">استراتيجية المحتوى | منظومة مستقلة</span></div>
     <div class="menu-label">مساحة العمل</div>
-    <nav class="nav-group" aria-label="الأقسام"><button class="nav-btn " data-nav="overview" ><svg class="ic ic-sm" aria-hidden="true"><use href="#i-grid"></use></svg> <span>الداش بورد</span></button><button class="nav-btn " data-nav="ideas" ><svg class="ic ic-sm" aria-hidden="true"><use href="#i-file"></use></svg> <span>الأفكار</span></button><button class="nav-btn " data-nav="bridge" ><svg class="ic ic-sm" aria-hidden="true"><use href="#i-compare"></use></svg> <span>إنشاء التكليفات</span></button><button class="nav-btn " data-nav="inspirations" ><svg class="ic ic-sm" aria-hidden="true"><use href="#i-file"></use></svg> <span>الأفكار الجديدة</span></button><button class="nav-btn " data-nav="archive" ><svg class="ic ic-sm" aria-hidden="true"><use href="#i-layers"></use></svg> <span>أرشيف الأفكار</span></button><button class="nav-btn " data-nav="plan" ><svg class="ic ic-sm" aria-hidden="true"><use href="#i-calendar"></use></svg> <span>تقويم النشر والتنشيط</span></button><button class="nav-btn " data-nav="proposals" ><svg class="ic ic-sm" aria-hidden="true"><use href="#i-calendar"></use></svg> <span>جدول النشر الاستراتيجي</span></button><button class="nav-btn " data-nav="tasks" ><svg class="ic ic-sm" aria-hidden="true"><use href="#i-clock"></use></svg> <span>التسليمات والإنتاج</span></button></nav>
+    <nav class="nav-group" aria-label="الأقسام"><button class="nav-btn " data-nav="overview" ><svg class="ic ic-sm" aria-hidden="true"><use href="#i-grid"></use></svg> <span>الداش بورد</span></button><button class="nav-btn " data-nav="ideas" ><svg class="ic ic-sm" aria-hidden="true"><use href="#i-file"></use></svg> <span>الأفكار</span></button><button class="nav-btn " data-nav="bridge" ><svg class="ic ic-sm" aria-hidden="true"><use href="#i-compare"></use></svg> <span>إنشاء التكليفات</span></button><button class="nav-btn " data-nav="inspirations" ><svg class="ic ic-sm" aria-hidden="true"><use href="#i-file"></use></svg> <span>الأفكار الجديدة</span></button><button class="nav-btn " data-nav="archive" ><svg class="ic ic-sm" aria-hidden="true"><use href="#i-layers"></use></svg> <span>أرشيف الأفكار</span></button><button class="nav-btn " data-nav="plan" ><svg class="ic ic-sm" aria-hidden="true"><use href="#i-calendar"></use></svg> <span>تقويم النشر والتنشيط</span></button><button class="nav-btn " data-nav="proposals" ><svg class="ic ic-sm" aria-hidden="true"><use href="#i-calendar"></use></svg> <span>جدول النشر الاستراتيجي</span></button><button class="nav-btn " data-nav="publishing" ><svg class="ic ic-sm" aria-hidden="true"><use href="#i-file"></use></svg> <span>النشر</span></button><button class="nav-btn " data-nav="tasks" ><svg class="ic ic-sm" aria-hidden="true"><use href="#i-clock"></use></svg> <span>التسليمات والإنتاج</span></button></nav>
     <div class="menu-label">البيانات والتحليل</div>
     <nav class="nav-group" aria-label="بيانات الأداء"><button class="nav-btn " data-nav="baseline" ><svg class="ic ic-sm" aria-hidden="true"><use href="#i-database"></use></svg> <span>المرجع الأساسي</span></button><button class="nav-btn active" data-nav="platforms" aria-current="page"><svg class="ic ic-sm" aria-hidden="true"><use href="#i-chart"></use></svg> <span>تحليل المنصات</span></button><button class="nav-btn " data-nav="comparison" ><svg class="ic ic-sm" aria-hidden="true"><use href="#i-compare"></use></svg> <span>مقارنة الأداء</span><span class="nav-end">قريبًا</span></button></nav>
     <div class="menu-label">النظام</div>
@@ -1397,7 +1488,7 @@ body:has(.manual-idea-overlay){overflow:hidden}
     </div>
   </aside><div class="main"><header class="topbar">
     <div style="display:flex;align-items:center;gap:11px"><button class="menu-toggle" data-action="toggle-menu" aria-label="فتح القائمة"><svg class="ic " aria-hidden="true"><use href="#i-menu"></use></svg></button><div class="crumbs"><span>MZJ</span><svg class="ic ic-sm" aria-hidden="true"><use href="#i-arrow"></use></svg><span>استراتيجية المحتوى</span><svg class="ic ic-sm" aria-hidden="true"><use href="#i-arrow"></use></svg><b>تحليل المنصات</b></div></div>
-    <div class="top-actions"><span class="small-pill"><svg class="ic ic-sm" aria-hidden="true"><use href="#i-calendar"></use></svg> <span>16 نوفمبر 2026</span></span><span class="small-pill"><span class="dot "></span> مركز إدارة المحتوى</span></div>
+    <div class="top-actions"><span class="small-pill"><svg class="ic ic-sm" aria-hidden="true"><use href="#i-calendar"></use></svg> <span>1 ديسمبر 2026</span></span><span class="small-pill"><span class="dot "></span> مركز إدارة المحتوى</span><div class="idea-notification-anchor" id="idea-notifications"><button type="button" class="idea-bell" data-action="notice-toggle" aria-label="الإشعارات" aria-expanded="false"><svg class="ic " aria-hidden="true"><use href="#i-bell"></use></svg></button></div></div>
   </header><div class="content"><div class="page-header"><div><div class="page-eyebrow"><svg class="ic ic-sm" aria-hidden="true"><use href="#i-chart"></use></svg> تحليل المنصات</div><h1 class="page-title">تفاصيل بيانات كل حساب</h1><p class="page-description">المؤشرات المحفوظة من المراجعة السابقة — مع تفصيل نطاق كل رقم.</p></div><button class="btn" data-nav="baseline"><svg class="ic ic-sm" aria-hidden="true"><use href="#i-database"></use></svg> المرجع الكامل</button></div>
   <div class="platform-tabs" role="tablist" aria-label="اختر المنصة"><button role="tab" class="platform-tab " aria-selected="false" data-platform="facebook" data-action="platform-tab">Facebook</button><button role="tab" class="platform-tab " aria-selected="false" data-platform="instagram" data-action="platform-tab">Instagram</button><button role="tab" class="platform-tab " aria-selected="false" data-platform="tiktok" data-action="platform-tab">TikTok</button><button role="tab" class="platform-tab active" aria-selected="true" data-platform="snapchat" data-action="platform-tab">Snapchat</button></div>
   <section class="card detail-hero"><div><div class="page-eyebrow">Snapchat | خط الأساس</div><h2>Snapchat</h2><p>Snapchat Insights — لقطات شاشة للحساب بتاريخ 7 نوفمبر 2026</p><p><strong>فترة القياس:</strong> 10 أكتوبر – 6 نوفمبر 2026</p></div><span class="platform-logo snapchat logo" aria-hidden="true"><svg class="ic ic-lg" aria-hidden="true"><use href="#i-snapchat"></use></svg></span></section>
