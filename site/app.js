@@ -1,15 +1,16 @@
+import { newIdeaNotifications, receiveIdeaSnapshot, readIdeaNotification, notificationEntries, notificationSource, timestampMillis } from './idea-notifications.js';
 import { newManualIdeaDraft, readManualIdeaForm, prepareManualIdea, emptyScene, emptySlide, manualIdeaModal } from './manual-idea.js';
 import { INITIAL_BASELINE, PLATFORM_ORDER } from './baseline.js';
 import { FIREBASE_CONFIG, OWNER_UID } from './config.js';
 import { connectFirebase, listenToAuth, loginWithEmail, logout, getStoredBaseline, createStoredBaseline } from './firebase.js';
-import { loadPublishingPlan, createPublishingPlan, updatePublishingAsset, updatePostWithAssignment, updateManyAssets, updateReviewAssetRows, importPublishingIdeas, replacePublishingIdeas, createPublishingPost, deleteAssignmentDraft } from './plan-firebase.js';
+import { watchPublishingAssets, loadPublishingPlan, createPublishingPlan, updatePublishingAsset, updatePostWithAssignment, updateManyAssets, updateReviewAssetRows, importPublishingIdeas, replacePublishingIdeas, createPublishingPost, deleteAssignmentDraft } from './plan-firebase.js';
 import { PEOPLE,PLATFORMS,POST_STATUSES,TASK_STATUSES,REVIEW_STATUSES,planPage,tasksPage,ideasPage,archivePage,schedulePage,postDetailPage,assetDetailPage,getIdea,taskCodes,ideaAssets,ideaIsApproved,ideaIsLinked,toBriefText,teamHandoffText,validatePlanSeed,nowInRiyadh } from './planner.js';
 import { prepareIdeaBatch, ideaBatchTemplate, validISODate } from './idea-import.js';
 import { newBridgeState, reloadBridge, bridgePage, renderStockOptions, approveBridgeIdea, assignBridgeIdea, selectBridgeIdea, selectBridgeCategory, toggleBridgeIdea, checkBridgeTask, readPlacementForm, placementForIdea, deleteBridgePlanName, resetBridgeAssignment, clearPendingDraft, bridgeIdeaMissing, bridgeAssignmentReady, validAssignmentRow, readAssignmentRow, refreshBridgeSavedDrafts, persistBridgeAssignmentDraft, resumeBridgeAssignmentDraft, discardBridgeAssignmentDraft, fetchBridgeIdeaAssignments, collectAssignmentPdfReport, collectDraftsPdfReport, validateAssignmentPdfMeta } from './marketing-bridge.js';
 import { downloadAssignmentPdf } from './assignment-pdf.js';
 import { newAgendaState, loadAgendaProducts, strategyAgendaPage, buildStrategicAgenda, validateStrategyAgenda, saveStrategyAgenda, strategyProducts, availableFormats } from './strategy-agenda.js';
 import { newKnowledgeState, loadKnowledge, saveKnowledge } from './knowledge-panel.js';
-import { newInspirationState, refreshInspirations, createInspiration, updateInspiration, deleteInspiration, inspirationsPage } from './inspirations.js';
+import { newInspirationState, refreshInspirations, watchInspirations, createInspiration, updateInspiration, deleteInspiration, inspirationsPage, inspirationResults, inspirationStatusFilters } from './inspirations.js';
 import { newPublicationState, publicationPage, loadPublicationAgendas, loadPublicationAgenda, closePublicationAgenda, refreshPublicationAgenda, resetPublicationMedia, previewPublicationMedia, downloadPublicationMedia, publicationEntry, openPublicationCopyEditor, closePublicationCopyEditor, savePublicationCopyEditor, openPublicationIdeaEditor, closePublicationIdeaEditor, savePublicationIdeaEditor, openPublicationDeleteConfirmation, closePublicationDeleteConfirmation, deletePublicationAgenda } from './publication.js';
 
 // Remember the last opened screen locally; production data and API routes are untouched.
@@ -84,6 +85,8 @@ const state = {
   taskPerson: 'الكل',
   taskWeek: 0,
   ideaSourceTab: 'all',
+  ideaUsageFilter: 'all',
+  notifications: newIdeaNotifications(),
   ideaKind: 'all',
   ideaCategoryFilter: 'all',
   ideaReviewFilter: 'all',
@@ -253,11 +256,56 @@ function sidebar() {
   </aside>`;
 }
 
+function ideaNotificationMarkup() {
+  const n=state.notifications, count=n.unread.size;
+  const entries=notificationEntries(n);
+  const rows=[...entries.filter(idea=>n.unread.has(idea.code)),...entries.filter(idea=>!n.unread.has(idea.code)).slice(0,60)].map(idea=>{
+    const unread=n.unread.has(idea.code), stamp=timestampMillis(idea.createdAt);
+    return `<button type="button" class="idea-notice-row ${unread?'is-unread':''}" data-action="notice-open-idea" data-id="${esc(idea.code)}"><span class="idea-notice-dot" aria-hidden="true"></span><span class="idea-notice-detail"><strong>${esc(idea.title)}</strong><small>${esc(notificationSource(idea))} · ${idea.kind==='video'?'فيديو':'صورة'}${stamp?' · '+esc(formatDate.format(new Date(stamp))):''}</small></span>${icon('arrow','ic-sm')}</button>`;
+  }).join('');
+  return `<button type="button" class="idea-bell" data-action="notice-toggle" aria-label="الإشعارات${count?'، '+count+' جديدة':''}" aria-expanded="${n.open}">${icon('bell')}${count?`<span class="idea-bell-count">${count>99?'99+':count}</span>`:''}</button>${n.open?`<section class="idea-notice-panel" aria-label="إشعارات الأفكار"><header><div><strong>الإشعارات</strong><small>${count} غير مقروء</small></div><button class="btn p-small" data-action="notice-read-all" ${count?'':'disabled'}>قراءة الكل</button><button class="idea-notice-close" data-action="notice-toggle" aria-label="إغلاق">${icon('close','ic-sm')}</button></header>${n.status==='error'?'<div class="idea-notice-empty">تعذر الاتصال بالإشعارات المباشرة.</div>':n.status==='loading'?'<div class="idea-notice-empty">جارٍ تحميل الإشعارات…</div>':''}<div class="idea-notice-list">${rows||(n.status==='live'?'<div class="idea-notice-empty">لا توجد إشعارات جديدة</div>':'')}</div></section>`:''}`;
+}
+function updateNotificationPanel() {
+  const target=app.querySelector?.('#idea-notifications');
+  if(target) target.innerHTML=ideaNotificationMarkup();
+}
+function updateIdeaViewFromSnapshot() {
+  if(state.view!=='ideas'||!state.plan||!latestIdeaAssets||state.planSaving||state.manualIdeaDraft||state.ideaImportOpen||state.modal)return;
+  // The live idea collection is only applied to the read-only idea list. Never
+  // replace plan rows while a brief, assignment or other editor is in progress.
+  state.plan.assets=latestIdeaAssets.slice().sort((a,b)=>a.code.localeCompare(b.code));
+  const search=app.querySelector?.('#idea-search');
+  if(search && search===document.activeElement)return;
+  const list=app.querySelector?.('.ideas-v15-grid');
+  if(list && typeof document.createElement==='function'){
+    const template=document.createElement('template');
+    template.innerHTML=ideasPage(state);
+    const next=template.content?.querySelector('.ideas-v15-grid');
+    const controls=template.content?.querySelector('.ideas-controls-center');
+    const oldControls=app.querySelector('.ideas-controls-center');
+    if(next)list.replaceWith(next);
+    if(controls&&oldControls)oldControls.replaceWith(controls);
+  }
+}
+let latestIdeaAssets=null, stopAssetWatch=null, stopInspirationWatch=null, inspirationWatchStarting=false, authGeneration=0;
+async function startIdeaWatch(user, generation) {
+  const isCurrent=()=>generation===authGeneration&&state.user?.uid===user.uid;
+  try{
+    const stop=await watchPublishingAssets(assets=>{
+      if(!isCurrent())return;
+      latestIdeaAssets=assets;
+      receiveIdeaSnapshot(state.notifications,assets);
+      updateNotificationPanel();
+      updateIdeaViewFromSnapshot();
+    },()=>{if(isCurrent()){state.notifications.status='error';updateNotificationPanel();}});
+    if(isCurrent())stopAssetWatch=stop;else stop();
+  }catch{if(isCurrent()){state.notifications.status='error';updateNotificationPanel();}}
+}
 function topbar() {
   const viewName = ({overview:'الداش بورد',plan:'تقويم النشر والتنشيط',proposals:'جدول النشر الاستراتيجي',publishing:'النشر',tasks:'التسليمات والإنتاج',ideas:'الأفكار',archive:'أرشيف الأفكار',post:'تفاصيل النشر',asset:'مراجعة البريف',baseline:'المرجع الأساسي',platforms:'تحليل المنصات',comparison:'مقارنة الأداء',settings:'الإعدادات والأمان',bridge:'إنشاء التكليفات',inspirations:'الأفكار الجديدة'})[state.view] || 'الداش بورد';
   return `<header class="topbar">
     <div style="display:flex;align-items:center;gap:11px"><button class="menu-toggle" data-action="toggle-menu" aria-label="فتح القائمة">${icon('menu')}</button><div class="crumbs"><span>MZJ</span>${icon('arrow','ic-sm')}<span>استراتيجية المحتوى</span>${icon('arrow','ic-sm')}<b>${viewName}</b></div></div>
-    <div class="top-actions"><span class="small-pill">${icon('calendar','ic-sm')} <span>${formatDate.format(new Date())}</span></span><span class="small-pill"><span class="dot ${state.baselineStatus==='saved' ? 'solid-dot':''}"></span> مركز إدارة المحتوى</span></div>
+    <div class="top-actions"><span class="small-pill">${icon('calendar','ic-sm')} <span>${formatDate.format(new Date())}</span></span><span class="small-pill"><span class="dot ${state.baselineStatus==='saved' ? 'solid-dot':''}"></span> مركز إدارة المحتوى</span><div class="idea-notification-anchor" id="idea-notifications">${ideaNotificationMarkup()}</div></div>
   </header>`;
 }
 
@@ -334,14 +382,16 @@ function overviewPage() {
     {label:'مرتبطة بتاسك',value:linkedCount,share:percent(linkedCount),icon:'compare',target:'bridge'},
     {label:'مواعيد النشر',value:postCount,share:percent(publishingIdeas),icon:'calendar',target:'plan'}
   ];
-  return `<section class="workspace-kpis" aria-label="مؤشرات سير عمل المحتوى">${kpis.map(item=>`<button class="card workspace-kpi" data-nav="${item.target}" aria-label="${item.label}: ${item.value}"><span class="workspace-kpi-head"><span>${item.label}</span>${icon(item.icon,'ic-sm')}</span><span class="workspace-kpi-body"><span class="workspace-kpi-donut" style="--kpi-fill:${item.share}%" aria-hidden="true"><span class="workspace-kpi-donut-center">${icon(item.icon,'ic-sm')}</span></span><strong>${item.value}</strong></span></button>`).join('')}</section>
-  <div class="section-heading"><div><h2>الحسابات تحت المتابعة</h2></div><button class="btn btn-text" data-nav="platforms">التفاصيل ${icon('arrow','ic-sm')}</button></div>
+  const loading=label=>`<div class="strategy-loading" role="status">${icon('refresh','ic-lg')}<strong>${label}</strong></div>`;
+  const metrics=`<section class="workspace-kpis" aria-label="مؤشرات سير عمل المحتوى">${kpis.map(item=>`<button class="card workspace-kpi" data-nav="${item.target}" aria-label="${item.label}: ${item.value}"><span class="workspace-kpi-head"><span>${item.label}</span>${icon(item.icon,'ic-sm')}</span><span class="workspace-kpi-body"><span class="workspace-kpi-donut" style="--kpi-fill:${item.share}%" aria-hidden="true"><span class="workspace-kpi-donut-center">${icon(item.icon,'ic-sm')}</span></span><strong>${item.value}</strong></span></button>`).join('')}</section>`;
+  const history=state.baselineStatus==='loading'?'':`<div class="section-heading"><div><h2>الحسابات تحت المتابعة</h2></div><button class="btn btn-text" data-nav="platforms">التفاصيل ${icon('arrow','ic-sm')}</button></div>
   <div class="platform-grid">${PLATFORM_ORDER.map(platformTile).join('')}</div>
   <div class="section-heading"><div><h2>قراءة الأداء قبل الانطلاق</h2></div><span class="note-tag">${icon('clock','ic-sm')} مرجع تاريخي</span></div>
   <div class="two-cols">${viewsPanel()}${followerPanel()}</div>
   <div class="section-heading"><div><h2>ما الذي تخبرنا به الأرقام؟</h2></div></div>
   ${insightCards()}
   `;
+  return (state.planStatus==='loading'?loading('جارٍ تحميل مؤشرات المحتوى…'):metrics)+(state.baselineStatus==='loading'?loading('جارٍ تحميل مرجع الأداء…'):history);
 }
 
 function metricRows() {
@@ -627,10 +677,14 @@ function render() {
     app.innerHTML = !isOwnerConfigured ? setupView() : `<main class="setup-screen"><div class="card panel"><h1 class="page-title">هذا الحساب غير مصرح له</h1><p class="page-description">التطبيق مخصص لمستخدم واحد فقط. معرّف هذا الحساب لا يطابق معرّف مالك النظام المحدد.</p><p class="uid-box">${esc(state.user.uid)}</p><button class="btn" data-action="logout">${icon('logout','ic-sm')} تسجيل الخروج</button></div></main>`;
     return;
   }
-  if (state.baselineStatus === 'loading') { app.innerHTML = `<main class="setup-screen"><div class="card panel">${icon('refresh','ic-lg')} <h1 class="page-title">جارٍ فحص المرجع المحفوظ...</h1><p class="page-description">التأكد من وجود نسخة مرجعية في Firestore.</p></div></main>`; return; }
-  if (['not-saved','denied'].includes(state.baselineStatus) && !state.pendingSeed && !['settings','plan','tasks','ideas','archive','schedule','post','asset','bridge','proposals','inspirations','publishing'].includes(state.view)) { app.innerHTML = importBaselinePage(); return; }
+  const baselineViews=new Set(['overview','baseline','platforms','comparison']);
+  const planViews=new Set(['overview','plan','tasks','ideas','archive','schedule','post','asset','bridge','proposals','publishing']);
+  const loadingBaseline=state.view!=='overview'&&baselineViews.has(state.view)&&state.baselineStatus==='loading';
+  const loadingPlan=state.view!=='overview'&&planViews.has(state.view)&&state.planStatus==='loading';
+  const missingBaseline=baselineViews.has(state.view)&&['not-saved','denied'].includes(state.baselineStatus)&&!state.pendingSeed;
   const pages = { overview: overviewPage, plan: ()=>planPage(state), tasks: ()=>tasksPage(state), ideas: ()=>ideasPage(state), archive: ()=>archivePage(state), schedule: ()=>schedulePage(state), post: ()=>postDetailPage(state), asset: ()=>assetDetailPage(state), baseline: baselinePage, platforms: platformPage, comparison: comparisonPage, settings: settingsPage, bridge: ()=>bridgePage(state), proposals: ()=>strategyAgendaPage(state), inspirations: ()=>inspirationsPage(state), publishing: ()=>publicationPage(state.publishing,state.plan) };
-  app.innerHTML = `<div class="shell">${sidebar()}<div class="main">${topbar()}<div class="content">${(pages[state.view] || overviewPage)()}</div></div>${modalView()}</div>${manualIdeaModal(state.manualIdeaDraft,state.planSaving,state.manualIdeaError)}`;
+  const page=loadingBaseline||loadingPlan?`<div class="strategy-loading" role="status">${icon('refresh','ic-lg')}<strong>${loadingPlan?'جارٍ تحميل بيانات المحتوى…':'جارٍ تحميل المرجع…'}</strong></div>`:missingBaseline?importBaselinePage():(pages[state.view]||overviewPage)();
+  app.innerHTML = `<div class="shell">${sidebar()}<div class="main">${topbar()}<div class="content">${page}</div></div>${modalView()}</div>${manualIdeaModal(state.manualIdeaDraft,state.planSaving,state.manualIdeaError)}`;
   if(state.view==='publishing'){
     // Native showModal() enters the browser top layer. Existing content motion
     // transforms no longer shift publication dialogs when the user scrolls.
@@ -649,6 +703,44 @@ function render() {
   }
 }
 
+// Each authenticated read is independent; navigation and unrelated pages no
+// longer wait for the historical baseline. Only relevant content is gated.
+function renderInspirationList(){
+  if(state.view!=='inspirations')return;
+  const filters=app.querySelector?.('#ins-status-filters'),results=app.querySelector?.('#ins-results');
+  if(!filters||!results){render();return;}
+  filters.innerHTML=inspirationStatusFilters(state.inspirations);results.innerHTML=inspirationResults(state.inspirations);
+  const refresh=app.querySelector?.('[data-action="ins-refresh"]');if(refresh)refresh.disabled=state.inspirations.loading;
+}
+function reloadInspirationList(){
+  const current=state.inspirations;
+  const pending=refreshInspirations(current);renderInspirationList();
+  return pending.then(()=>{if(state.inspirations===current)renderInspirationList();});
+}
+async function startInspirationWatch(){
+  if(stopInspirationWatch||inspirationWatchStarting)return;
+  const generation=authGeneration, current=state.inspirations;
+  const isCurrent=()=>generation===authGeneration&&state.inspirations===current;
+  const failed=()=>{if(isCurrent()){stopInspirationWatch?.();stopInspirationWatch=null;inspirationWatchStarting=false;current.loading=false;current.error='تعذر تحميل الأفكار. أعد المحاولة من زر التحديث.';renderInspirationList();}};
+  inspirationWatchStarting=true;current.loading=!current.loaded;current.error='';renderInspirationList();
+  try{
+    const stop=await watchInspirations(items=>{
+      if(!isCurrent())return;
+      current.items=items;current.loaded=true;current.loading=false;current.error='';renderInspirationList();
+    },failed);
+    if(isCurrent())stopInspirationWatch=stop;else stop();
+  }catch{failed();}
+  finally{if(isCurrent())inspirationWatchStarting=false;}
+}
+function loadCurrentPageData(){
+  if(isLocalPreview||!state.user||state.user.uid!==OWNER_UID)return;
+  const generation=authGeneration;
+  const redraw=view=>{if(generation===authGeneration&&state.view===view)render();};
+  if(state.view==='inspirations')void startInspirationWatch();
+  if(state.view==='publishing'&&!state.publishing.loading&&state.publishing.loadState==='idle')void loadPublicationAgendas(state.publishing).then(()=>redraw('publishing'));
+  if(state.view==='bridge'&&!state.bridge.stock.length&&!state.bridge.loading)void reloadBridge(state.bridge).then(()=>redraw('bridge'));
+  if(state.view==='proposals'&&!state.agenda.loading)void loadAgendaProducts(state).then(()=>redraw('proposals'));
+}
 async function boot() {
   render();
   if (isLocalPreview) return;
@@ -657,12 +749,22 @@ async function boot() {
     state.ready = true;
     render();
     listenToAuth(async (user, error) => {
-      if (error) { state.firebaseError = error.message; render(); return; }
-      state.user = user;
-      state.authError = '';
-      if (user && isOwnerConfigured && user.uid === OWNER_UID) {
-        state.baselineStatus = 'loading';
-        render();
+      const generation=++authGeneration;
+      stopAssetWatch?.();stopAssetWatch=null;latestIdeaAssets=null;
+      stopInspirationWatch?.();stopInspirationWatch=null;inspirationWatchStarting=false;
+      if(error){state.firebaseError=error.message;render();return;}
+      state.user=user;state.authError='';
+      state.baseline=INITIAL_BASELINE;state.baselineStatus='loading';
+      state.plan=null;state.planStatus='loading';
+      state.inspirations=newInspirationState();state.knowledge=newKnowledgeState();
+      state.notifications=newIdeaNotifications();
+      if(!user||!isOwnerConfigured||user.uid!==OWNER_UID){render();return;}
+      const isCurrent=()=>generation===authGeneration&&state.user?.uid===user.uid;
+      state.notifications=newIdeaNotifications(user.uid);
+      state.baselineStatus='loading';state.planStatus='loading';
+      render();
+      loadCurrentPageData();
+      const baselineWork=async()=>{
         try {
           let completed = null;
           let previous = null;
@@ -676,7 +778,7 @@ async function boot() {
               // Missing legacy access is nonfatal when v2 access works.
             }
           }
-          if (state.user?.uid !== user.uid) return;
+          if (!isCurrent()) return;
           state.legacyExists = Boolean(previous);
           state.upgradeRulesNeeded = Boolean(v2Error);
           state.pendingSeed = null;
@@ -687,7 +789,7 @@ async function boot() {
           } else if (previous) {
             state.baseline = previous;
             state.baselineStatus = 'saved-v1';
-            state.view = 'baseline';
+            if(['overview','baseline','platforms','comparison'].includes(state.view))state.view = 'baseline';
           } else if (v2Error) {
             state.baseline = INITIAL_BASELINE;
             state.baselineStatus = 'denied';
@@ -697,44 +799,36 @@ async function boot() {
             state.baselineStatus = 'not-saved';
           }
         } catch(err) {
-          if (state.user?.uid !== user.uid) return;
+          if (!isCurrent()) return;
           state.baselineStatus = 'denied';
           state.dataError = 'تعذر الوصول إلى Firestore؛ تحقق من حسابك ونشر قواعد v2.';
           console.warn('Firestore access failed:', err.code || err.message);
         }
-      } else {
-        state.baseline = INITIAL_BASELINE;
-        state.baselineStatus = 'loading';
-        state.plan=null;
-        state.planStatus='loading';
-      }
-      // Publishing plan uses independent Firestore rules and never changes the baseline.
-      if(user && isOwnerConfigured && user.uid===OWNER_UID){
-        state.planStatus='loading';
+        if(!isCurrent())return;
+        if(['overview','baseline','platforms','comparison','settings'].includes(state.view))render();
+        else app.querySelector?.('.top-actions .dot')?.classList.toggle('solid-dot',state.baselineStatus==='saved');
+      };
+      const planWork=async()=>{
         try{
           const loaded=await loadPublishingPlan();
-          if(state.user?.uid!==user.uid)return;
+          if(!isCurrent())return;
           state.plan=loaded;
-          state.planStatus=loaded?'saved':'missing';
-          state.planError='';
-          if(loaded && state.view==='asset'&&state.selectedAssetCode)void loadBriefTaskHistory(state.selectedAssetCode);
+          state.planStatus=loaded?'saved':'missing';state.planError='';
+          if(loaded&&state.view==='ideas'&&latestIdeaAssets)state.plan.assets=latestIdeaAssets.slice().sort((a,b)=>a.code.localeCompare(b.code));
         }catch(err){
-          state.plan=null;
-          state.planStatus='denied';
-          state.planError='تعذر قراءة خطة النشر. تحقق من نشر قواعد firestore.rules الجديدة.';
+          if(!isCurrent())return;
+          state.plan=null;state.planStatus='denied';state.planError='تعذر قراءة خطة النشر. تحقق من نشر قواعد firestore.rules الجديدة.';
           console.warn('Publishing-plan access failed:',err.code||err.message);
         }
-      }
-      // A restored last screen must load its synced agendas without requiring a second click.
-      if(user && state.view==='publishing' && state.publishing.loadState==='idle' && !isLocalPreview){
-        void loadPublicationAgendas(state.publishing).then(render);
-      }
-      render();
+        if(!isCurrent())return;
+        if(['overview','plan','tasks','ideas','archive','schedule','post','asset','bridge','proposals','publishing'].includes(state.view))render();
+        if(state.plan&&state.view==='asset'&&state.selectedAssetCode){state.briefBaseline=readBriefDraft();void loadBriefTaskHistory(state.selectedAssetCode);}
+      };
+      void startIdeaWatch(user,generation);
+      await Promise.all([baselineWork(),planWork()]);
     });
   } catch(err) {
-    state.firebaseError = err.message || 'Firebase module loading failed';
-    state.ready = false;
-    render();
+    state.firebaseError=err.message||'Firebase module loading failed';state.ready=false;render();
   }
 }
 
@@ -1012,7 +1106,7 @@ async function saveManualIdea(form) {
   state.planSaving=true;state.manualIdeaError='';render();
   try {
     state.plan=await importPublishingIdeas([idea]);
-    state.manualIdeaDraft=null;state.ideaSourceTab='manual';state.ideaKind='all';
+    state.manualIdeaDraft=null;state.ideaSourceTab='manual';state.ideaUsageFilter='all';state.ideaKind='all';
     state.ideaReviewFilter='بانتظار المراجعة';state.ideaSearch='';
     toast('تم حفظ الفكرة الجديدة في بنك الأفكار وإرسالها للمراجعة.');
   }catch(error){
@@ -1031,7 +1125,7 @@ async function saveIdeaBatch(){
   try {
     const loaded=await importPublishingIdeas(entries);
     state.plan=loaded;state.pendingIdeaBatch=null;state.ideaImportOpen=false;
-    state.ideaKind='all';state.ideaReviewFilter='بانتظار المراجعة';state.ideaSearch='';
+    state.ideaSourceTab='all';state.ideaUsageFilter='all';state.ideaKind='all';state.ideaReviewFilter='بانتظار المراجعة';state.ideaSearch='';
     toast(`تم حفظ ${entries.length} فكرة جديدة، وتخطي ${pending.duplicates.length} مكررة. لم تتغير المنشورات القديمة.`);
   }catch(error){
     console.warn('Idea batch import failed:',error?.code||error?.message);
@@ -1054,7 +1148,7 @@ async function saveReplacementBatch(){
   try{
     const loaded=await replacePublishingIdeas(entries,state.pendingIdeaBatch.batchId);
     state.plan=loaded;state.pendingIdeaBatch=null;state.ideaReplaceMode=false;state.ideaImportOpen=false;
-    state.ideaKind='all';state.ideaReviewFilter='بانتظار المراجعة';state.ideaSearch='';
+    state.ideaSourceTab='all';state.ideaUsageFilter='all';state.ideaKind='all';state.ideaReviewFilter='بانتظار المراجعة';state.ideaSearch='';
     toast('تم استبدال بنك الأفكار النشط مع الاحتفاظ بالتاريخ والمنشورات والتكليفات القديمة.');
   }catch(error){
     console.warn('Idea bank replacement failed:',error?.code||error?.message);
@@ -1241,7 +1335,7 @@ app.addEventListener('submit', event => {
     if(!request.kinds.length){toast('اختر النوع: صور أو فيديو أو الاثنين.');return;}
     state.inspirations.saving=true;render();
     createInspiration({type:'other',text,tags:[],request}).then(item=>{
-      state.inspirations.items.unshift(item);
+      if(!state.inspirations.items.some(row=>row.id===item.id))state.inspirations.items.unshift(item);
       Object.assign(state.inspirations,{formOpen:false,formText:'',formNotes:'',formNoPeople:false,formCount:3,formKinds:['image','video'],formCats:[]});
       toast('تم حفظ طلب الأفكار. اطلب من Claude التوليد من الملهمات الجديدة.');
     }).catch(err=>{toast(err?.message||'تعذر الحفظ');})
@@ -1276,6 +1370,7 @@ app.addEventListener('change', async event => {
   }
 });
 app.addEventListener('input', event => {
+  if(event.target?.closest?.('#inspiration-form')){if(event.target.name==='text')state.inspirations.formText=event.target.value;if(event.target.name==='notes')state.inspirations.formNotes=event.target.value;}
   if(event.target?.dataset?.knKey){state.knowledge.drafts[event.target.dataset.knKey]=event.target.value;return;}
   if(state.view==='publishing' && event.target?.id==='pub-search'){
     state.publishing.search=event.target.value;
@@ -1442,6 +1537,7 @@ function refreshBridgeConfirmButton(){
 function openBrief(code){
   const previous=state.view;
   if(previous!=='asset'){state.briefReturnView=previous;state.briefReturnScrollY=window.scrollY||0;}
+  if(state.notifications?.unread?.has(code))readIdeaNotification(state.notifications,code);
   state.selectedAssetCode=code;
   state.view='asset';render();state.briefBaseline=readBriefDraft();
   void loadBriefTaskHistory(code);
@@ -1449,22 +1545,14 @@ function openBrief(code){
 }
 app.addEventListener('click', async event => {
   const nav = event.target.closest('[data-nav]');
-  if(nav?.dataset.nav==='bridge' && !state.bridge.stock.length && !state.bridge.loading){void reloadBridge(state.bridge).then(render);}
-  if(nav?.dataset.nav==='proposals'&&!state.agenda.loading){void loadAgendaProducts(state).then(render);}
-  if(nav?.dataset.nav==='inspirations'&&!state.inspirations.items.length&&!state.inspirations.loading){void refreshInspirations(state.inspirations).then(render);}
-  if(nav?.dataset.nav==='publishing' && !state.publishing.loading && state.publishing.loadState==='idle' && !isLocalPreview){
-    void loadPublicationAgendas(state.publishing).then(render);
-  }
-  if (nav) {
+  if(nav){
     if(!canLeaveBrief())return;
     state.briefBaseline='';
-    if(state.view==='publishing' && nav.dataset.nav!=='publishing')resetPublicationMedia(state.publishing);
-    state.view = nav.dataset.nav;
-    state.mobileNav = false;
-    state.modal = null;
-    render();
-    window.scrollTo({top:0,behavior:'instant'});
-    return;
+    if(state.view==='publishing'&&nav.dataset.nav!=='publishing')resetPublicationMedia(state.publishing);
+    state.view=nav.dataset.nav;state.mobileNav=false;state.modal=null;state.notifications.open=false;
+    if(state.view==='ideas'&&state.plan&&latestIdeaAssets&&!state.planSaving)state.plan.assets=latestIdeaAssets.slice().sort((a,b)=>a.code.localeCompare(b.code));
+    render();loadCurrentPageData();
+    window.scrollTo({top:0,behavior:'instant'});return;
   }
   const control = event.target.closest('[data-action]');
   // Only the new publishing screen handles these actions. All prior flows remain intact.
@@ -1622,6 +1710,17 @@ app.addEventListener('click', async event => {
   if(control?.dataset.action==='bridge-open-asset'){selectBridgeIdea(state,control.dataset.id||'');state.view='bridge';state.mobileNav=false;render();if(!state.bridge.stock.length)void reloadBridge(state.bridge).then(render);return;}
   if (!control) return;
   const action = control.dataset.action;
+  if(action==='notice-toggle'){state.notifications.open=!state.notifications.open;updateNotificationPanel();return;}
+  if(action==='notice-read-all'){readIdeaNotification(state.notifications);updateNotificationPanel();updateIdeaViewFromSnapshot();return;}
+  if(action==='notice-open-idea'){
+    const code=control.dataset.id, idea=state.notifications.ideas.get(code);
+    if(!state.plan||state.planSaving||state.bridge.busy){toast('انتظر اكتمال تحميل البيانات أو الحفظ الحالي.');return;}
+    if(!idea||!canLeaveBrief())return;
+    const existing=state.plan.assets.findIndex(row=>row.code===code);
+    if(existing<0)state.plan.assets.push(idea);else state.plan.assets[existing]=idea;
+    readIdeaNotification(state.notifications,code);state.notifications.open=false;
+    openBrief(code);return;
+  }
   if (action === 'theme-preview') {
     if (state.view === 'settings' && window.MZJTheme?.preview(control.dataset.theme || '')) render();
     return;
@@ -1642,7 +1741,7 @@ app.addEventListener('click', async event => {
   if(action==='ins-cancel-form'){state.inspirations.formOpen=false;state.inspirations.formText='';state.inspirations.formTags='';render();return;}
   if(action==='kn-toggle'){const kn=state.knowledge;kn.open=!kn.open;render();if(kn.open&&!kn.loaded){void loadKnowledge(kn).then(render);}return;}
   if(action==='kn-save'||action==='kn-reset'){const kn=state.knowledge;const key=control.dataset.key;if(!key)return;if(action==='kn-reset'&&!confirm('الرجوع للنص الافتراضي؟ سيُحذف تعديلك على هذا المرجع.'))return;void saveKnowledge(kn,key,{reset:action==='kn-reset'}).then(render);render();return;}
-  if(action==='ins-refresh'){void refreshInspirations(state.inspirations).then(render);return;}
+  if(action==='ins-refresh'){if(stopInspirationWatch)void reloadInspirationList();else if(!isLocalPreview)void startInspirationWatch();return;}
   if(action==='ins-filter-status'){state.inspirations.filter=control.dataset.status||'all';render();return;}
   if(action==='ins-archive'){
     const id=control.dataset.id;if(!id)return;
@@ -1838,7 +1937,8 @@ app.addEventListener('click', async event => {
   if(action==='apply-plan-filter'){state.planFilter=app.querySelector('#plan-filter')?.value||'';render();return;}
   if(action==='clear-plan-filter'){state.planFilter='';state.calendarExecutor='all';state.calendarPlatform='all';state.calendarMedia='all';state.calendarStatus='all';render();return;}
   if(action==='apply-idea-search'){state.ideaSearch=app.querySelector('#idea-search')?.value||'';render();return;}
-  if(action==='ideas-source-tab'){state.ideaSourceTab=control.dataset.source||'all';state.ideaReviewFilter='all';render();return;}
+  if(action==='ideas-source-tab'){state.ideaSourceTab=control.dataset.source||'all';render();return;}
+  if(action==='ideas-usage-tab'){state.ideaUsageFilter=control.dataset.usage||'all';render();return;}
   if(action==='ideas-filter-review'){state.ideaReviewFilter=control.dataset.status||'all';render();return;}
   if(action==='copy-brief'){await copyValue(toBriefText(state.plan,control.dataset.id));return;}
   if(action==='download-brief'){
@@ -1888,6 +1988,7 @@ if (typeof window.setInterval==='function') window.setInterval(async()=>{
 
 window.addEventListener('keydown', event => {
   if(event.key!=='Escape')return;
+  if(state.notifications.open){state.notifications.open=false;updateNotificationPanel();return;}
   if(state.modal){state.modal=null;render();return;}
   if(state.view==='publishing'&&state.publishing.deleteConfirmation){
     if(closePublicationDeleteConfirmation(state.publishing))render();

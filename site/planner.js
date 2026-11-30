@@ -1,3 +1,4 @@
+import { timestampMillis } from './idea-notifications.js';
 // Editable content-cycle UI, with zero private plan data embedded in public JS.
 export const PEOPLE = ['محمود','بلال','عبدالله'];
 export const PLATFORMS = {instagram:'إنستجرام',facebook:'فيسبوك',tiktok:'تيك توك',snapchat:'سناب شات'};
@@ -215,26 +216,35 @@ export function tasksPage(state){
 export function ideasPage(state){
   const plan=state.plan;
   if(!plan)return importPanel(state);
-  const sourceTab=state.ideaSourceTab||'all';
+  const sourceTab=state.ideaSourceTab||'all', usage=state.ideaUsageFilter||'all';
   const kind=state.ideaKind||'all',review=state.ideaReviewFilter||'all',category=state.ideaCategoryFilter||'all',search=(state.ideaSearch||'').toLocaleLowerCase();
   const rawIdeas=[...plan.assets.filter(a=>a.kind!=='carousel_slide'&&!a.retiredFromIdeaBank),...(plan.carousels||[]).filter(a=>taskCodes(plan,a.code).some(code=>!plan.assets.find(x=>x.code===code)?.retiredFromIdeaBank))].filter(a=>reviewStatusFor(plan,a.code)!=='مرفوض');
-  const allIdeas=sourceTab==='used'?rawIdeas.filter(a=>ideaWasUsed(plan,a.code)):sourceTab==='claude'?rawIdeas.filter(a=>a.source==='claude'&&!ideaWasUsed(plan,a.code)):sourceTab==='manual'?rawIdeas.filter(a=>a.source!=='claude'&&!ideaWasUsed(plan,a.code)):rawIdeas.filter(a=>!ideaWasUsed(plan,a.code));
-  const usedCount=rawIdeas.filter(a=>ideaWasUsed(plan,a.code)).length;
-  const claudeCount=rawIdeas.filter(a=>a.source==='claude'&&!ideaWasUsed(plan,a.code)).length;
-  const manualCount=rawIdeas.filter(a=>a.source!=='claude'&&!ideaWasUsed(plan,a.code)).length;
+  const bySource=a=>sourceTab==='all'||(sourceTab==='claude'?a.source==='claude':a.source!=='claude');
+  const byUsage=a=>usage==='all'||(usage==='used'?ideaWasUsed(plan,a.code):!ideaWasUsed(plan,a.code));
+  const sourceIdeas=rawIdeas.filter(bySource);
+  const usedCount=sourceIdeas.filter(a=>ideaWasUsed(plan,a.code)).length;
+  const allIdeas=sourceIdeas.filter(byUsage);
+  const claudeCount=rawIdeas.filter(a=>a.source==='claude'&&byUsage(a)).length;
+  const manualCount=rawIdeas.filter(a=>a.source!=='claude'&&byUsage(a)).length;
+  // createdAt is assigned by Firestore for manual, JSON and Claude/agent ideas.
+  // Legacy seed rows lack that timestamp: keep their stable order after dated rows.
+  const created=a=>Math.max(timestampMillis(a.createdAt),...ideaAssets(plan,a.code).map(row=>timestampMillis(row.createdAt)));
   const ideas=allIdeas.filter(a=>(kind==='all'||mediaType(a)===kind)
     && (category==='all'||(category==='بيعي'?a.marketingCategory?.startsWith('بيعي'):a.marketingCategory===category))
     && (review==='all'||reviewStatusFor(plan,a.code)===review)
-    &&(!search||`${a.code} ${a.title} ${executorFor(plan,a.code)}`.toLocaleLowerCase().includes(search)));
+    &&(!search||`${a.code} ${a.title} ${executorFor(plan,a.code)}`.toLocaleLowerCase().includes(search)))
+    .sort((a,b)=>created(b)-created(a));
   const actions=`<button type="button" class="btn btn-primary" data-action="manual-open">+ إضافة فكرة</button><button class="btn" data-action="toggle-idea-import">${state.ideaImportOpen?'إغلاق الاستيراد':'استيراد أو استبدال JSON'}</button>`;
   const panel=state.ideaImportOpen?ideaBatchPanel(state):'';
-  const sourceTabs=[['الكل','all',rawIdeas.length-usedCount],['أفكار مستخدمة','used',usedCount],['Claude','claude',claudeCount],['يدوي','manual',manualCount]];
+  const sourceTabs=[['كل المصادر','all',rawIdeas.filter(byUsage).length],['Claude','claude',claudeCount],['يدوي','manual',manualCount]];
+  const usageTabs=[['كل الأفكار','all',sourceIdeas.length],['المستخدمة','used',usedCount],['غير المستخدمة','unused',sourceIdeas.length-usedCount]];
   const tiles=[['كل الأفكار','all',allIdeas.length],['بانتظار المراجعة','بانتظار المراجعة',allIdeas.filter(a=>reviewStatusFor(plan,a.code)==='بانتظار المراجعة').length],['معتمد','معتمد',allIdeas.filter(a=>ideaIsApproved(plan,a.code)).length]];
   return `<div class="ideas-controls-center"><div class="ui-page-actions">${actions}</div>`
     +`<div class="ideas-source-tabs" aria-label="مصدر الأفكار">${sourceTabs.map(([label,value,count])=>`<button class="ideas-source-tab ${sourceTab===value?'is-active':''}" type="button" data-action="ideas-source-tab" data-source="${e(value)}">${e(label)} <small>${count}</small></button>`).join('')}</div>`
+    +`<div class="ideas-source-tabs ideas-usage-tabs" aria-label="حالة استخدام الأفكار">${usageTabs.map(([label,value,count])=>`<button class="ideas-source-tab ${usage===value?'is-active':''}" type="button" data-action="ideas-usage-tab" data-usage="${e(value)}" aria-pressed="${usage===value}">${e(label)} <small>${count}</small></button>`).join('')}</div>`
     +`<div class="ideas-review-strip" aria-label="فلاتر مراحل المراجعة">${tiles.map(([label,value,count])=>`<button class="ideas-review-pill ${review===value?'is-selected':''}" type="button" data-action="ideas-filter-review" data-status="${e(value)}">${e(label)} <small>${count}</small></button>`).join('')}</div></div>`
     +panel+`<div class="p-filter ideas-filters"><label for="idea-kind">نوع المحتوى</label><select id="idea-kind">${[['all','صورة وفيديو'],['video','فيديو'],['image','صورة']].map(([k,v])=>option(k,v,kind)).join('')}</select><label for="idea-category">تصنيف الفكرة</label><select id="idea-category">${[['all','كل التصنيفات'],['تعريفي - بالبراند','تعريفي - بالبراند'],['تعريفي - بالويب سايت','تعريفي - بالويب سايت'],['تعريفي - مواصفات السيارات','تعريفي - مواصفات السيارات'],['بيعي','بيعي (قسط وكاش)'],['بيعي - قسط','بيعي - قسط'],['بيعي - كاش','بيعي - كاش']].map(([k,v])=>option(k,v,category)).join('')}</select><label for="idea-review-filter">حالة مراجعة الفكرة</label><select id="idea-review-filter">${[['all','كل حالات المراجعة'],['بانتظار المراجعة','بانتظار المراجعة'],['معتمد','معتمد']].map(([k,v])=>option(k,v,review)).join('')}</select><label for="idea-search">البحث عن فكرة</label><input id="idea-search" placeholder="ابحث باسم الفكرة" value="${e(state.ideaSearch||'')}"/><button class="btn" data-action="apply-idea-search">بحث</button></div>`
-    +`<div class="p-ideas-grid ideas-v15-grid">${ideas.map(a=>{const status=reviewStatusFor(plan,a.code),linked=ideaIsLinked(plan,a.code),assets=ideaAssets(plan,a.code),first=assets[0];return `<article class="card p-idea idea-review-card${a.source==='claude'?' claude-idea-card':''}"><div class="p-idea-head">${a.source==='claude'?'<span class="idea-source-badge">Claude</span>':''}${a.marketingCategory?`<span class="idea-category-label">${e(a.marketingCategory)}</span>`:""}${pill(ideaKind(a))}${mediaType(a)==='image'&&mediaTotal(plan,a)>1?pill(`${mediaTotal(plan,a)} صور`):''}</div><h2>${e(a.title)}</h2><p>${e(shorten(a.message||a.audienceAndGoal||a.hook||'',150))}</p><div class="idea-review-meta"><span>المراجعة: ${reviewTag(status)} ${usageTag(plan,a.code)}</span><span>المنفذ: <strong>${e(executorFor(plan,a.code))}</strong></span><span>التسليم: <strong>${first?.dueDate?dl(first.dueDate):'لم يُحدد'}</strong></span></div><div class="p-idea-footer"><span class="idea-linked-indicator">${linked?`مرتبط بتاسك ${e(first?.marketingTaskNo||'')}`:status==='معتمد'?'جاهز للتكليف بعد اختيار السيارات':'بانتظار قرار المراجعة'}</span><div class="p-actions"><button class="btn p-small" data-action="open-asset" data-id="${e(a.code)}">${status==='معتمد'?'عرض البريف':'مراجعة الفكرة'}</button>${status==='معتمد'?`<button class="btn btn-primary p-small" data-action="bridge-open-asset" data-id="${e(a.code)}">${linked?'متابعة التكليف':'إنشاء تكليف'}</button>`:''}</div></div></article>`;}).join('')||'<div class="card panel ideas-no-results">لا توجد أفكار مطابقة للبحث والفلاتر الحالية.</div>'}</div>`;
+    +`<div class="p-ideas-grid ideas-v15-grid">${ideas.map(a=>{const status=reviewStatusFor(plan,a.code),linked=ideaIsLinked(plan,a.code),assets=ideaAssets(plan,a.code),first=assets[0];return `<article class="card p-idea idea-review-card${a.source==='claude'?' claude-idea-card':''}"><div class="p-idea-head">${state.notifications?.unread.has(a.code)?'<span class="idea-new-label">جديدة</span>':''}${a.source==='claude'?'<span class="idea-source-badge">Claude</span>':''}${a.marketingCategory?`<span class="idea-category-label">${e(a.marketingCategory)}</span>`:""}${pill(ideaKind(a))}${mediaType(a)==='image'&&mediaTotal(plan,a)>1?pill(`${mediaTotal(plan,a)} صور`):''}</div><h2>${e(a.title)}</h2><p>${e(shorten(a.message||a.audienceAndGoal||a.hook||'',150))}</p><div class="idea-review-meta"><span>المراجعة: ${reviewTag(status)} ${usageTag(plan,a.code)}</span><span>المنفذ: <strong>${e(executorFor(plan,a.code))}</strong></span><span>التسليم: <strong>${first?.dueDate?dl(first.dueDate):'لم يُحدد'}</strong></span></div><div class="p-idea-footer"><span class="idea-linked-indicator">${linked?`مرتبط بتاسك ${e(first?.marketingTaskNo||'')}`:status==='معتمد'?'جاهز للتكليف بعد اختيار السيارات':'بانتظار قرار المراجعة'}</span><div class="p-actions"><button class="btn p-small" data-action="open-asset" data-id="${e(a.code)}">${status==='معتمد'?'عرض البريف':'مراجعة الفكرة'}</button>${status==='معتمد'?`<button class="btn btn-primary p-small" data-action="bridge-open-asset" data-id="${e(a.code)}">${linked?'متابعة التكليف':'إنشاء تكليف'}</button>`:''}</div></div></article>`;}).join('')||'<div class="card panel ideas-no-results">لا توجد أفكار مطابقة للبحث والفلاتر الحالية.</div>'}</div>`;
 }
 export function archivePage(state){
   const plan=state.plan;

@@ -61,7 +61,6 @@ export function knowledgePanel(kn) {
       const draft = kn.drafts[s.key] ?? '';
       return `<div class="p-edit-form">
         <label><strong>${e(s.title)}</strong> <small>${info.source === 'saved' ? 'معدَّل منك' : 'النص الافتراضي'} · ${draft.length} حرف</small>
-          <small>${e(s.hint)}</small>
           <textarea rows="12" data-kn-key="${e(s.key)}" maxlength="60000">${e(draft)}</textarea>
         </label>
         <div class="p-actions">
@@ -73,7 +72,6 @@ export function knowledgePanel(kn) {
   return `<section class="card ins-knowledge">
     <div class="ins-card-head"><strong>مراجع التوليد: دليل الخبرة والبريفات الإبداعية</strong>
       <button type="button" class="btn p-small" data-action="kn-toggle">${kn.open ? 'إغلاق' : 'فتح وتعديل'}</button></div>
-    <small>أي توليد أفكار من مصادر الإلهام يقرأ هذين المرجعين أولًا ويلتزم بهما.</small>
     ${body}
   </section>`;
 }

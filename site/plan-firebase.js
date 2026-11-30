@@ -26,6 +26,16 @@ export async function loadPublishingPlan() {
   };
 }
 
+// Listen only to the existing owner-readable idea collection. Ignore cache-only
+// and uncommitted snapshots so offline refresh cannot manufacture notifications.
+export async function watchPublishingAssets(onAssets, onError) {
+  const {db,api} = await sdk();
+  return api.onSnapshot(api.collection(db,...base,'assets'), {includeMetadataChanges:true}, snapshot => {
+    if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return;
+    onAssets(snapshot.docs.map(doc => doc.data()));
+  }, onError);
+}
+
 export async function createPublishingPlan(seed,uid) {
   const {db,api} = await sdk();
   const docRef = api.doc(db,...base);

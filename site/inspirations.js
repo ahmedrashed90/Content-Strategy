@@ -2,7 +2,8 @@
 // Claude reads them via API and pushes back generated ideas.
 import { connectFirebase } from './firebase.js';
 import { PLAN_ID } from './plan-firebase.js';
-import { escapeText, nowInRiyadh } from './planner.js';
+import { escapeText } from './planner.js';
+import { timestampMillis } from './idea-notifications.js';
 import { knowledgePanel } from './knowledge-panel.js';
 
 const e = escapeText;
@@ -41,6 +42,17 @@ export async function loadInspirations() {
 }
 
 
+// Same owner-only Firestore collection and ordering as the manual refresh.
+export async function watchInspirations(onItems,onError) {
+  const {db,api}=await sdk();
+  const q=api.query(api.collection(db,...base,'inspirations'),api.orderBy('createdAt','desc'));
+  return api.onSnapshot(q,{includeMetadataChanges:true},snapshot=>{
+    if(snapshot.metadata.hasPendingWrites)return;
+    onItems(snapshot.docs.map(doc=>({...doc.data(),_id:doc.id})));
+  },onError);
+}
+
+
 // Structured generation request saved with the inspiration (topic is the inspiration text).
 export const REQUEST_CATEGORIES = ['تعريفي - بالبراند', 'تعريفي - بالويب سايت', 'تعريفي - مواصفات السيارات', 'بيعي - قسط', 'بيعي - كاش'];
 export const REQUEST_KINDS = [{ id: 'image', label: 'صور' }, { id: 'video', label: 'فيديو' }];
@@ -58,7 +70,7 @@ const requestSummary = r => {
   if (!r) return '';
   const kinds = (r.kinds || []).map(k => REQUEST_KINDS.find(x => x.id === k)?.label || k).join(' + ');
   const cats = (r.categories || []).length ? r.categories.join('، ') : 'أي تصنيف';
-  return `${r.count} فكرة · ${kinds} · ${cats}${r.notes ? ` · ملاحظات: ${r.notes}` : ''}`;
+  return `${r.count} فكرة · ${kinds} · ${cats}`;
 };
 
 export async function createInspiration({ type, text, tags, request }) {
@@ -117,6 +129,7 @@ export function newInspirationState() {
   return {
     items: [],
     loading: false,
+    loaded: false,
     error: '',
     filter: 'all',      // all | جديد | تم التوليد | مؤرشف
     typeFilter: 'all',
@@ -139,6 +152,7 @@ export async function refreshInspirations(insState) {
   insState.error = '';
   try {
     insState.items = await loadInspirations();
+    insState.loaded = true;
   } catch (err) {
     insState.error = err?.message || 'تعذر تحميل مصادر الإلهام';
   } finally {
@@ -159,118 +173,53 @@ const statusPill = status => {
 const typePill = id =>
   `<span class="plan-pill p-platform">${e(typeLabel(id))}</span>`;
 
-export function inspirationsPage(state) {
-  const ins = state.inspirations;
-  const statusFilter = ins.filter || 'all';
-  const typeFilter = ins.typeFilter || 'all';
+export function inspirationStatusFilters(ins) {
+  const statuses=[['all','الكل',ins.items.length],...INSPIRATION_STATUSES.map(status=>[status,status,ins.items.filter(i=>i.status===status).length])];
+  return statuses.map(([value,label,count])=>`<button type="button" class="ins-kpi ${ins.filter===value?'ins-kpi-active':''}" data-action="ins-filter-status" data-status="${e(value)}" aria-pressed="${ins.filter===value}"><span>${e(label)}</span><strong>${count}</strong></button>`).join('');
+}
 
+export function inspirationResults(ins) {
   const visible = ins.items.filter(item =>
-    (statusFilter === 'all' || item.status === statusFilter) &&
-    (typeFilter === 'all' || item.type === typeFilter)
-  );
-
-  const countNew = ins.items.filter(i => i.status === 'جديد').length;
-  const countGenerated = ins.items.filter(i => i.status === 'تم التوليد').length;
-  const countArchived = ins.items.filter(i => i.status === 'مؤرشف').length;
-
-  const form = ins.formOpen ? `
-    <section class="card panel ins-form-panel">
-      <h2>بحث عن فكرة جديدة</h2>
-
-      <form id="inspiration-form" class="p-edit-form ins-form">
-        <label>الفكرة أو الموضوع المطلوب
-          <input name="text" type="text" maxlength="500" required placeholder="مثال: عيد الأم" value="${e(ins.formText)}" />
-        </label>
-        <label>عدد الأفكار
-          <select name="count">${Array.from({ length: 12 }, (_, i) => opt(i + 1, i + 1, ins.formCount)).join('')}</select>
-        </label>
-        <fieldset class="ins-fieldset"><legend>النوع (اختر واحدًا أو الاثنين)</legend>
-          ${REQUEST_KINDS.map(k => `<label class="ins-check"><input type="checkbox" name="kinds" value="${e(k.id)}" ${ins.formKinds.includes(k.id) ? 'checked' : ''} /> ${e(k.label)}</label>`).join('')}
-        </fieldset>
-        <fieldset class="ins-fieldset"><legend>التصنيف (اختر واحدًا أو أكثر)</legend>
-          ${REQUEST_CATEGORIES.map(c => `<label class="ins-check"><input type="checkbox" name="cats" value="${e(c)}" ${ins.formCats.includes(c) ? 'checked' : ''} /> ${e(c)}</label>`).join('')}
-        </fieldset>
-        <label class="ins-check"><input type="checkbox" name="nopeople" ${ins.formNoPeople ? 'checked' : ''} /> بدون ممثلين أو أشخاص حقيقيين</label>
-        <label>ملاحظات (اختياري)
-          <input name="notes" type="text" maxlength="600" placeholder="مثال: نبرة عاطفية بدون مبالغة" value="${e(ins.formNotes)}" />
-        </label>
-        <div class="p-actions">
-          <button type="submit" class="btn btn-primary" ${ins.saving ? 'disabled' : ''}>${ins.saving ? 'جارٍ الحفظ…' : 'احفظ الطلب'}</button>
-          <button type="button" class="btn" data-action="ins-cancel-form">إلغاء</button>
-        </div>
-        <small>الطلب يُحفظ بحالة «جديد»، وتتولّد الأفكار منه عندما تطلب من Claude التوليد من الملهمات الجديدة.</small>
-      </form>
-    </section>` : '';
-
-  const cards = visible.map(item => {
-    const date = item.createdAt?.toDate
-      ? new Intl.DateTimeFormat('ar-EG-u-nu-latn', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Riyadh' }).format(item.createdAt.toDate())
-      : item.createdAt?.seconds
-        ? new Intl.DateTimeFormat('ar-EG-u-nu-latn', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Riyadh' }).format(new Date(item.createdAt.seconds * 1000))
-        : '—';
-    const genCount = Array.isArray(item.generatedIdeas) ? item.generatedIdeas.length : 0;
-    const tags = Array.isArray(item.tags) && item.tags.length
-      ? `<div class="ins-tags">${item.tags.map(t => `<span class="ins-tag">${e(t)}</span>`).join('')}</div>`
-      : '';
-
-    return `<article class="card ins-card">
-      <div class="ins-card-head">
-        ${typePill(item.type)}
-        ${statusPill(item.status)}
-        <span class="ins-date">${e(date)}</span>
-      </div>
-      <p class="ins-text">${e(item.text)}</p>
-      ${item.request ? `<small class="ins-request">المطلوب: ${e(requestSummary(item.request))}</small>` : ''}
-      ${tags}
-      <div class="ins-card-foot">
-        <span class="ins-gen-count">${genCount ? `${genCount} فكرة مولّدة` : 'لم تُولّد أفكار بعد'}</span>
-        <div class="p-actions">
-          ${item.status === 'جديد' ? `<button class="btn p-small" data-action="ins-archive" data-id="${e(item.id)}">أرشفة</button>` : ''}
-          ${item.status === 'مؤرشف' ? `<button class="btn p-small" data-action="ins-reactivate" data-id="${e(item.id)}">استرجاع</button>` : ''}
-          <button class="btn p-small btn-danger" data-action="ins-delete" data-id="${e(item.id)}" data-gen="${genCount}">حذف</button>
-          ${item.notes ? `<div class="ins-notes"><small>ملاحظات:</small> ${e(item.notes)}</div>` : ''}
-        </div>
+    (ins.filter==='all'||item.status===ins.filter) && (ins.typeFilter==='all'||item.type===ins.typeFilter)
+  ).sort((a,b)=>timestampMillis(b.createdAt)-timestampMillis(a.createdAt));
+  const rows = visible.map(item => {
+    const stamp=timestampMillis(item.createdAt);
+    const date=stamp?new Intl.DateTimeFormat('ar-EG-u-nu-latn',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Riyadh'}).format(new Date(stamp)):'—';
+    const genCount=Array.isArray(item.generatedIdeas)?item.generatedIdeas.length:0;
+    const tags=Array.isArray(item.tags)&&item.tags.length?`<div class="ins-tags">${item.tags.map(t=>`<span class="ins-tag">${e(t)}</span>`).join('')}</div>`:'';
+    return `<article class="ins-card">
+      <div class="ins-item-main"><div class="ins-card-head">${statusPill(item.status)}${typePill(item.type)}</div>
+        <h3 class="ins-text">${e(item.text)}</h3>
+        ${item.request?`<div class="ins-request">${e(requestSummary(item.request))}</div>`:''}${tags}</div>
+      <div class="ins-item-meta"><span class="ins-date">${e(date)}</span><span class="ins-gen-count"><strong>${genCount}</strong> فكرة مولّدة</span></div>
+      <div class="ins-card-foot p-actions">
+        ${item.status==='جديد'?`<button class="btn p-small" data-action="ins-archive" data-id="${e(item.id)}">أرشفة</button>`:''}
+        ${item.status==='مؤرشف'?`<button class="btn p-small" data-action="ins-reactivate" data-id="${e(item.id)}">استرجاع</button>`:''}
+        <button class="btn p-small btn-danger" data-action="ins-delete" data-id="${e(item.id)}" data-gen="${genCount}">حذف</button>
       </div>
     </article>`;
   }).join('');
+  return `${ins.error?`<div class="notice warning" role="alert">${e(ins.error)}</div>`:''}${rows||`<div class="ins-empty" role="status">${ins.loading?'جارٍ تحميل الأفكار…':ins.error?'تعذر تحميل الأفكار':'لا توجد أفكار مطابقة'}</div>`}`;
+}
 
-  const actions = `<button class="btn btn-primary" data-action="ins-open-form">${ins.formOpen ? 'إغلاق النموذج' : 'بحث عن الأفكار'}</button>
-    <button class="btn" data-action="ins-refresh" ${ins.loading ? 'disabled' : ''}>تحديث</button>`;
-
-  return `
-    <div class="ui-page-actions">${actions}</div>
-
-    <div class="ins-kpis">
-      <button class="card ins-kpi ${statusFilter === 'all' ? 'ins-kpi-active' : ''}" data-action="ins-filter-status" data-status="all">
-        <strong>${ins.items.length}</strong><span>الكل</span>
-      </button>
-      <button class="card ins-kpi ${statusFilter === 'جديد' ? 'ins-kpi-active' : ''}" data-action="ins-filter-status" data-status="جديد">
-        <strong>${countNew}</strong><span>جديد</span>
-      </button>
-      <button class="card ins-kpi ${statusFilter === 'تم التوليد' ? 'ins-kpi-active' : ''}" data-action="ins-filter-status" data-status="تم التوليد">
-        <strong>${countGenerated}</strong><span>تم التوليد</span>
-      </button>
-      <button class="card ins-kpi ${statusFilter === 'مؤرشف' ? 'ins-kpi-active' : ''}" data-action="ins-filter-status" data-status="مؤرشف">
-        <strong>${countArchived}</strong><span>مؤرشف</span>
-      </button>
-    </div>
-
-    <div class="ins-filters">
-      <label>نوع المصدر
-        <select id="ins-type-filter">
-          <option value="all" ${typeFilter === 'all' ? 'selected' : ''}>كل الأنواع</option>
-          ${INSPIRATION_TYPES.map(t => opt(t.id, t.label, typeFilter)).join('')}
-        </select>
-      </label>
-    </div>
-
-    ${state.knowledge ? knowledgePanel(state.knowledge) : ''}
-    ${ins.error ? `<div class="notice warning">${e(ins.error)}</div>` : ''}
+export function inspirationsPage(state) {
+  const ins=state.inspirations;
+  const form=ins.formOpen?`<section class="ins-form-panel" aria-labelledby="ins-form-title">
+    <div class="ins-form-heading"><h2 id="ins-form-title">بحث عن فكرة جديدة</h2><button type="button" class="btn p-small" data-action="ins-cancel-form" aria-label="إغلاق النموذج">إغلاق</button></div>
+    <form id="inspiration-form" class="p-edit-form ins-form">
+      <div class="ins-form-row"><label>الفكرة أو الموضوع المطلوب<input name="text" type="text" maxlength="500" required placeholder="مثال: عيد الأم" value="${e(ins.formText)}" /></label>
+      <label>عدد الأفكار<select name="count">${Array.from({length:12},(_,i)=>opt(i+1,i+1,ins.formCount)).join('')}</select></label></div>
+      <fieldset class="ins-fieldset"><legend>نوع المحتوى</legend><div class="ins-choice-row">${REQUEST_KINDS.map(k=>`<label class="ins-check"><input type="checkbox" name="kinds" value="${e(k.id)}" ${ins.formKinds.includes(k.id)?'checked':''}/><span>${e(k.label)}</span></label>`).join('')}</div></fieldset>
+      <fieldset class="ins-fieldset"><legend>التصنيف</legend><div class="ins-choice-row">${REQUEST_CATEGORIES.map(c=>`<label class="ins-check"><input type="checkbox" name="cats" value="${e(c)}" ${ins.formCats.includes(c)?'checked':''}/><span>${e(c)}</span></label>`).join('')}</div></fieldset>
+      <div class="ins-form-bottom"><label class="ins-people"><input type="checkbox" name="nopeople" ${ins.formNoPeople?'checked':''}/> بدون ممثلين أو أشخاص حقيقيين</label>
+      <details class="ins-optional" ${ins.formNotes?'open':''}><summary>توجيهات إضافية</summary><label><input name="notes" type="text" maxlength="600" aria-label="توجيهات إضافية" value="${e(ins.formNotes)}"/></label></details></div>
+      <div class="ins-form-actions"><button type="submit" class="btn btn-primary" ${ins.saving?'disabled':''}>${ins.saving?'جارٍ الحفظ…':'احفظ الطلب'}</button><button type="button" class="btn" data-action="ins-cancel-form">إلغاء</button></div>
+    </form></section>`:'';
+  return `<section class="ins-workspace">
+    <header class="ins-hero"><div><span class="ins-hero-mark">MZJ · CONTENT STUDIO</span><h1>الأفكار الجديدة</h1></div><div class="ins-hero-actions"><button class="btn btn-primary" data-action="ins-open-form" aria-expanded="${ins.formOpen}">${ins.formOpen?'إغلاق النموذج':'بحث عن الأفكار'}</button><button class="btn" data-action="ins-refresh" ${ins.loading?'disabled':''}>تحديث</button></div></header>
     ${form}
-
-    <div class="ins-grid">
-      ${cards}
-    </div>
-
-    `;
+    <div class="ins-list-surface"><div class="ins-list-toolbar"><div id="ins-status-filters" class="ins-kpis" aria-label="حالة الأفكار">${inspirationStatusFilters(ins)}</div><label class="ins-type-select">نوع المصدر<select id="ins-type-filter"><option value="all" ${ins.typeFilter==='all'?'selected':''}>كل الأنواع</option>${INSPIRATION_TYPES.map(t=>opt(t.id,t.label,ins.typeFilter)).join('')}</select></label></div>
+    <div id="ins-results" class="ins-grid" aria-live="polite">${inspirationResults(ins)}</div></div>
+    ${state.knowledge?knowledgePanel(state.knowledge):''}
+  </section>`;
 }
