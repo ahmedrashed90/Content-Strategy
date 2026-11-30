@@ -338,6 +338,23 @@ export default async function handler(req, res) {
         return responseJson(res, 400, { ok: false, error: err.message });
       }
 
+      // Guard: when the inspiration carries a structured request (count / kinds / categories),
+      // a batch that does not match it is rejected, so generation cannot ignore what the owner asked for.
+      const req0 = snap.data().request;
+      if (req0 && typeof req0 === 'object') {
+        const problems = [];
+        const already = Array.isArray(snap.data().generatedIdeas) ? snap.data().generatedIdeas.length : 0;
+        const wantCount = Number(req0.count) || 0;
+        if (wantCount && already + prepared.items.length > wantCount) problems.push(`العدد المطلوب ${wantCount} فكرة (تولّد ${already} سابقًا)، والدفعة فيها ${prepared.items.length}.`);
+        const kinds = Array.isArray(req0.kinds) ? req0.kinds : [];
+        const cats = Array.isArray(req0.categories) ? req0.categories : [];
+        for (const item of prepared.items) {
+          if (kinds.length && !kinds.includes(item.kind)) problems.push(`«${item.title}»: النوع ${item.kind} غير مطلوب (المطلوب: ${kinds.join(' / ')}).`);
+          if (cats.length && !cats.includes(item.marketingCategory)) problems.push(`«${item.title}»: التصنيف ${item.marketingCategory || 'غير محدد'} غير مطلوب (المطلوب: ${cats.join(' / ')}).`);
+        }
+        if (problems.length) return responseJson(res, 400, { ok: false, error: `الدفعة لا تطابق طلب المصدر: ${problems.slice(0, 8).join(' | ')}`, request: req0 });
+      }
+
       const batch = db.batch();
       const savedCodes = [];
       for (const item of prepared.items) {

@@ -51,7 +51,7 @@ export function cleanRequest(raw) {
     count: Math.max(1, Math.min(20, Math.floor(Number(raw?.count)) || 3)),
     kinds: kinds.length ? kinds : ['image', 'video'],
     categories,
-    notes: String(raw?.notes || '').trim().slice(0, 600),
+    notes: String(raw?.notes || '').trim().slice(0, 800),
   };
 }
 const requestSummary = r => {
@@ -128,6 +128,7 @@ export function newInspirationState() {
     formKinds: ['image', 'video'],
     formCats: [],
     formNotes: '',
+    formNoPeople: false,
     saving: false,
   };
 }
@@ -189,6 +190,7 @@ export function inspirationsPage(state) {
         <fieldset class="ins-fieldset"><legend>التصنيف (اختر واحدًا أو أكثر)</legend>
           ${REQUEST_CATEGORIES.map(c => `<label class="ins-check"><input type="checkbox" name="cats" value="${e(c)}" ${ins.formCats.includes(c) ? 'checked' : ''} /> ${e(c)}</label>`).join('')}
         </fieldset>
+        <label class="ins-check"><input type="checkbox" name="nopeople" ${ins.formNoPeople ? 'checked' : ''} /> بدون ممثلين أو أشخاص حقيقيين</label>
         <label>ملاحظات (اختياري)
           <input name="notes" type="text" maxlength="600" placeholder="مثال: نبرة عاطفية بدون مبالغة" value="${e(ins.formNotes)}" />
         </label>

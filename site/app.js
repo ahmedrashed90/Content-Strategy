@@ -1237,12 +1237,12 @@ app.addEventListener('submit', event => {
     const text=form.elements.namedItem('text')?.value?.trim()||'';
     if(!text){toast('اكتب الفكرة أو الموضوع المطلوب.');return;}
     const checked=name=>[...form.querySelectorAll(`input[name="${name}"]:checked`)].map(x=>x.value);
-    const request={count:Number(form.elements.namedItem('count')?.value)||3,kinds:checked('kinds'),categories:checked('cats'),notes:form.elements.namedItem('notes')?.value||''};
+    const request={count:Number(form.elements.namedItem('count')?.value)||3,kinds:checked('kinds'),categories:checked('cats'),notes:[form.elements.namedItem('nopeople')?.checked?'بدون ممثلين أو أشخاص حقيقيين: الأفكار تعتمد على السيارة والمعرض والتصميم والنصوص والموشن جرافيك ومشاهد ذكاء اصطناعي بدون أشخاص مميزين.':'',form.elements.namedItem('notes')?.value||''].filter(Boolean).join(' | ')};
     if(!request.kinds.length){toast('اختر النوع: صور أو فيديو أو الاثنين.');return;}
     state.inspirations.saving=true;render();
     createInspiration({type:'other',text,tags:[],request}).then(item=>{
       state.inspirations.items.unshift(item);
-      Object.assign(state.inspirations,{formOpen:false,formText:'',formNotes:'',formCount:3,formKinds:['image','video'],formCats:[]});
+      Object.assign(state.inspirations,{formOpen:false,formText:'',formNotes:'',formNoPeople:false,formCount:3,formKinds:['image','video'],formCats:[]});
       toast('تم حفظ طلب الأفكار. اطلب من Claude التوليد من الملهمات الجديدة.');
     }).catch(err=>{toast(err?.message||'تعذر الحفظ');})
     .finally(()=>{state.inspirations.saving=false;render();});
@@ -1313,6 +1313,7 @@ app.addEventListener('change', async event => {
   if(event.target.closest('#inspiration-form')){const f=state.inspirations,n=event.target.name;
     if(n==='count'){f.formCount=Number(event.target.value)||3;return;}
     if(n==='notes'){f.formNotes=event.target.value;return;}
+    if(n==='nopeople'){f.formNoPeople=event.target.checked;return;}
     if(n==='kinds'||n==='cats'){const key=n==='kinds'?'formKinds':'formCats';const list=new Set(f[key]);event.target.checked?list.add(event.target.value):list.delete(event.target.value);f[key]=[...list];return;}}
   if(event.target.name==='type'&&event.target.closest('#inspiration-form')){state.inspirations.formType=event.target.value;return;}
   if(event.target.name==='tags'&&event.target.closest('#inspiration-form')){state.inspirations.formTags=event.target.value;return;}
