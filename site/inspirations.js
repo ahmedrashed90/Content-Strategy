@@ -107,6 +107,23 @@ export async function updateInspiration(id, changes) {
 
 // Delete goes through the server API (Admin SDK) with the owner's ID token,
 // because Firestore rules keep client-side deletes closed.
+// Permanently deletes an idea (all its assets) through the server with the owner's ID token. Marketing tasks are not touched.
+export async function deleteIdeaPermanently(codes) {
+  const { auth } = await connectFirebase();
+  const user = auth.currentUser;
+  if (!user) throw Error('سجل الدخول أولًا');
+  const token = await user.getIdToken();
+  const result = await fetch('/api/inspirations?action=delete-ideas', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ codes, force: true }),
+    cache: 'no-store',
+  });
+  const data = await result.json().catch(() => null);
+  if (!result.ok || !data?.ok) throw Error(data?.error || 'تعذر مسح الفكرة');
+  return data;
+}
+
 export async function deleteInspiration(id, { deleteIdeas = false } = {}) {
   const { auth } = await connectFirebase();
   const user = auth.currentUser;

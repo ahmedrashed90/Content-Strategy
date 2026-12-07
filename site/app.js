@@ -4,13 +4,13 @@ import { INITIAL_BASELINE, PLATFORM_ORDER } from './baseline.js';
 import { FIREBASE_CONFIG, OWNER_UID } from './config.js';
 import { connectFirebase, listenToAuth, loginWithEmail, logout, getStoredBaseline, createStoredBaseline } from './firebase.js';
 import { watchPublishingAssets, loadPublishingPlan, createPublishingPlan, updatePublishingAsset, updatePostWithAssignment, updateManyAssets, updateReviewAssetRows, importPublishingIdeas, replacePublishingIdeas, createPublishingPost, deleteAssignmentDraft } from './plan-firebase.js';
-import { PEOPLE,PLATFORMS,POST_STATUSES,TASK_STATUSES,REVIEW_STATUSES,planPage,tasksPage,ideasPage,archivePage,schedulePage,postDetailPage,assetDetailPage,getIdea,taskCodes,ideaAssets,ideaIsApproved,ideaIsLinked,toBriefText,teamHandoffText,validatePlanSeed,nowInRiyadh } from './planner.js';
+import { PEOPLE,PLATFORMS,POST_STATUSES,TASK_STATUSES,REVIEW_STATUSES,planPage,tasksPage,ideasPage,archivePage,schedulePage,postDetailPage,assetDetailPage,getIdea,taskCodes,ideaAssets,ideaIsApproved,ideaIsLinked,usageReleaseChanges,toBriefText,teamHandoffText,validatePlanSeed,nowInRiyadh } from './planner.js';
 import { prepareIdeaBatch, ideaBatchTemplate, validISODate } from './idea-import.js';
 import { newBridgeState, reloadBridge, bridgePage, renderStockOptions, approveBridgeIdea, assignBridgeIdea, selectBridgeIdea, selectBridgeCategory, toggleBridgeIdea, checkBridgeTask, readPlacementForm, placementForIdea, deleteBridgePlanName, resetBridgeAssignment, clearPendingDraft, bridgeIdeaMissing, bridgeAssignmentReady, validAssignmentRow, readAssignmentRow, refreshBridgeSavedDrafts, persistBridgeAssignmentDraft, resumeBridgeAssignmentDraft, discardBridgeAssignmentDraft, fetchBridgeIdeaAssignments, collectAssignmentPdfReport, collectDraftsPdfReport, validateAssignmentPdfMeta } from './marketing-bridge.js';
 import { downloadAssignmentPdf } from './assignment-pdf.js';
 import { newAgendaState, loadAgendaProducts, strategyAgendaPage, buildStrategicAgenda, validateStrategyAgenda, saveStrategyAgenda, strategyProducts, availableFormats } from './strategy-agenda.js';
 import { newKnowledgeState, loadKnowledge, saveKnowledge } from './knowledge-panel.js';
-import { newInspirationState, refreshInspirations, watchInspirations, createInspiration, updateInspiration, deleteInspiration, inspirationsPage, inspirationResults, inspirationStatusFilters } from './inspirations.js';
+import { newInspirationState, refreshInspirations, watchInspirations, createInspiration, updateInspiration, deleteInspiration, deleteIdeaPermanently, inspirationsPage, inspirationResults, inspirationStatusFilters } from './inspirations.js';
 import { newPublicationState, publicationPage, loadPublicationAgendas, loadPublicationAgenda, closePublicationAgenda, refreshPublicationAgenda, resetPublicationMedia, previewPublicationMedia, downloadPublicationMedia, publicationEntry, openPublicationCopyEditor, closePublicationCopyEditor, savePublicationCopyEditor, openPublicationIdeaEditor, closePublicationIdeaEditor, savePublicationIdeaEditor, openPublicationDeleteConfirmation, closePublicationDeleteConfirmation, deletePublicationAgenda } from './publication.js';
 
 // Remember the last opened screen locally; production data and API routes are untouched.
@@ -1696,6 +1696,40 @@ app.addEventListener('click', async event => {
     if(state.bridge.selectedCodes.length&&!window.confirm('استكمال هذه المسودة سيستبدل الاختيارات غير المحفوظة حاليًا. هل تريد المتابعة؟'))return;
     try{resumeBridgeAssignmentDraft(state,control.dataset.draft||'');render();toast('تم استعادة مسودة التكليف.');}
     catch(error){state.bridge.error=String(error?.message||error);render();}return;
+  }
+  if(control?.dataset.action==='idea-release-usage'){
+    const code=control.dataset.id||'',assets=state.plan?ideaAssets(state.plan,code):[];
+    if(!assets.length||state.planSaving||isLocalPreview)return;
+    if(assets.some(a=>a.integrationRequestKey&&!a.marketingTaskId)){toast('فيه طلب تكليف غير محسوم. تحقق منه أولًا.');return;}
+    if(!window.confirm('إتاحة الفكرة للاستخدام من جديد؟ سيتم فك ارتباطها بالتاسك السابق وتظهر «غير مستخدمة» في الاستراتيجية والتسويق والمدير. التاسك نفسه في التسويق لا يتأثر، ويُحفظ رقمه في سجل المراجعات.'))return;
+    const time=new Date().toISOString();
+    const rows=assets.map(a=>({code:a.code,changes:usageReleaseChanges(a,time,state.user.uid)}));
+    state.planSaving=true;
+    try{
+      await updateReviewAssetRows(rows);
+      const updates=new Map(rows.map(r=>[r.code,r.changes]));
+      state.plan.assets=state.plan.assets.map(a=>updates.has(a.code)?{...a,...updates.get(a.code)}:a);
+      toast('أصبحت الفكرة غير مستخدمة ويمكن استخدامها من جديد.');
+    }catch(error){console.warn('Release usage failed:',error?.code||error?.message);toast('تعذر حفظ إتاحة الفكرة. تحقق من قواعد Firebase.');}
+    finally{state.planSaving=false;render();}return;
+  }
+  if(control?.dataset.action==='idea-delete'){
+    const code=control.dataset.id||'',assets=state.plan?ideaAssets(state.plan,code):[];
+    if(!assets.length||state.planSaving||isLocalPreview)return;
+    const title=getIdea(state.plan,code)?.title||code;
+    if(!window.confirm(`مسح الفكرة نهائيًا؟\n${title} (${code})\nلا يمكن التراجع. التاسكات في سيستم التسويق لا تتأثر.`))return;
+    state.planSaving=true;
+    try{
+      const result=await deleteIdeaPermanently(assets.map(a=>a.code));
+      if(result.protected?.length&&!result.deleted?.length){toast('لا يمكن مسح هذه الفكرة من هنا لأنها ليست من أفكار Claude.');}
+      else{
+        const gone=new Set(result.deleted||[]);
+        state.plan.assets=state.plan.assets.filter(a=>!gone.has(a.code));
+        state.view='ideas';state.bridge.ideaCode='';
+        toast('تم مسح الفكرة نهائيًا.');
+      }
+    }catch(error){toast(String(error?.message||'تعذر مسح الفكرة.'));}
+    finally{state.planSaving=false;render();}return;
   }
   if(control?.dataset.action==='bridge-delete-saved-draft'){
     if(!window.confirm('حذف مسودة التكليف المحفوظة؟ لن يتم حذف التكليفات التي أُنشئت بالفعل.'))return;

@@ -45,6 +45,17 @@ const reviewTag=(status)=>pill(status==='مرفوض'?'مؤرشف':status==='مط
 const ideaKind=(idea)=>kindLabel[idea?.kind]||'غير معروف';
 /** Used = the idea was assigned in at least one Marketing task (current or earlier). */
 export const ideaWasUsed=(plan,code)=>ideaAssets(plan,code).some(asset=>Boolean(asset.marketingTaskId)||(asset.previousMarketingTasks||[]).length>0);
+/**
+ * Make a used idea available again WITHOUT touching the Marketing task: the link and the previous-task list are cleared
+ * (every «used» check in the strategy, the gateway and the Marketing system reads these two fields), and the released
+ * tasks are kept in the review history so nothing is lost. Uses only fields the Firestore rules already allow.
+ */
+export function usageReleaseChanges(asset,time,uid){
+  const released=[...(Array.isArray(asset.previousMarketingTasks)?asset.previousMarketingTasks:[])];
+  if(asset.marketingTaskId)released.push({taskId:asset.marketingTaskId,taskNo:asset.marketingTaskNo||'',itemId:asset.marketingItemId||'',executorName:asset.marketingExecutorName||'',linkedAt:asset.marketingLinkedAt||'',dueDate:asset.dueDate||''});
+  const history=[...(Array.isArray(asset.reviewHistory)?asset.reviewHistory:[]).slice(-49),{status:asset.reviewStatus||'معتمد',at:time,reviewedByUid:uid,note:'أُعيدت الفكرة للاستخدام من جديد',releasedTasks:released.slice(-10)}];
+  return {marketingTaskId:'',marketingTaskNo:'',marketingItemId:'',marketingExecutorName:'',marketingLinkedAt:null,integrationRequestKey:'',integrationDraft:null,previousMarketingTasks:[],reviewHistory:history};
+}
 const usageTag=(plan,code)=>ideaWasUsed(plan,code)?pill('تم الاستخدام','p-used'):pill('لم يتم الاستخدام','p-unused');
 const cleanVisualText = value => String(value||'').replace(/الشريحة\\s+\\d+\\s+\\(I\\d+\\)\\s*[:—-]?\\s*/g,'').trim();
 const imageCards = idea => {
@@ -371,6 +382,7 @@ export function assetDetailPage(state){
     ${pendingRequest?'<span class="review-pending-text">يوجد طلب تكليف لم تكتمل نتيجته. يلزم التحقق منه قبل تغيير حالة الفكرة.</span>':
       `<form id="idea-review-form" class="brief-decision-form"><input type="hidden" name="ideaCode" value="${e(idea.code)}"/><div class="review-decision-actions">${decisionButtons}</div></form>`}
     ${status==='معتمد'&&!isSourceBlocked?`<button class="btn btn-primary" data-action="bridge-open-asset" data-id="${e(idea.code)}" type="button">تجهيز تكليف جديد</button>`:''}
+    ${pendingRequest?'':`<div class="review-decision-actions">${ideaWasUsed(plan,idea.code)?`<button class="btn" data-action="idea-release-usage" data-id="${e(idea.code)}" type="button">إتاحة الفكرة للاستخدام من جديد</button>`:''}<button class="btn btn-danger" data-action="idea-delete" data-id="${e(idea.code)}" type="button">مسح الفكرة نهائيًا</button></div>`}
   </section>`;
   const historyPanel=reviewHistory.length?`<details class="card panel brief-review-history"><summary>سجل المراجعات</summary><div class="review-history">${[...reviewHistory].reverse().slice(0,10).map(record=>`<div class="review-history-item"><span>${reviewTag(record.status)}</span><small>${record.at?e(new Date(record.at).toLocaleString('ar-EG',{dateStyle:'short',timeStyle:'short'})):''}</small></div>`).join('')}</div></details>`:'';
   const priorPanel=(prior.length||historyLoading||historyError)?`<section class="card panel prior-task-panel"><h2>التكليفات السابقة</h2>
