@@ -43,6 +43,8 @@ node scripts/qa-v16-review-archive.mjs
 node scripts/qa-v16-navigation.mjs
 node scripts/qa-v16-preview.mjs
 node scripts/test-marketing-bridge.mjs
+node scripts/qa-idea-release-delete-20261207.mjs
+node scripts/qa-idea-archive-20261213.mjs
 ```
 
 الاختبارات محلية ولا تتصل بقاعدة إنتاج أو تنشئ تاسكات حقيقية. نجاحها لا يغني عن اختبار حفظ فعلي على Firebase بعد تفعيل القواعد الجديدة.

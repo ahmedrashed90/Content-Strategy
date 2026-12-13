@@ -3,6 +3,7 @@ import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import { KNOWLEDGE_DEFAULTS } from './_knowledge-defaults.js';
 import { prepareIdeaBatch, IDEA_BATCH_SCHEMA } from '../site/idea-import.js';
+import { archiveChangesFor } from './_idea-archive.js';
 
 // ─── Config ──────────────────────────────────────────────────────
 function env(name) { return String(process.env[name] || '').trim(); }
@@ -196,6 +197,32 @@ async function deleteIdeas(db, codes, { force = false } = {}) {
   return { deleted, notFound, protected: protectedCodes, linked };
 }
 
+// Move Claude-generated ideas to «أرشيف الأفكار» (review decision «مرفوض», same as the dashboard button).
+// The Marketing task link is left untouched, so existing tasks/agendas are not affected.
+async function archiveIdeas(db, codes) {
+  const assetsRef = db.collection('contentPlans').doc(PLAN_ID).collection('assets');
+  const unique = [...new Set(codes.map(c => String(c || '').trim()).filter(c => CODE_RE.test(c)))].slice(0, MAX_DELETE);
+  const result = { archived: [], alreadyArchived: [], notFound: [], protected: [], pendingAssignment: [] };
+  if (!unique.length) return result;
+  const snaps = await db.getAll(...unique.map(c => assetsRef.doc(c)));
+  const iso = new Date().toISOString();
+  const writes = [];
+  snaps.forEach((snap, i) => {
+    const code = unique[i];
+    if (!snap.exists) { result.notFound.push(code); return; }
+    const out = archiveChangesFor(snap.data(), iso);
+    if (out.skip) { result[out.skip].push(code); return; }
+    writes.push({ ref: snap.ref, changes: { ...out.changes, updatedAt: FieldValue.serverTimestamp() } });
+    result.archived.push(code);
+  });
+  for (let i = 0; i < writes.length; i += 400) {
+    const batch = db.batch();
+    writes.slice(i, i + 400).forEach(w => batch.update(w.ref, w.changes));
+    await batch.commit();
+  }
+  return result;
+}
+
 // ─── Generation references (knowledge library) ───────────────────
 // Two owner-editable texts Claude must read before generating ideas from inspirations.
 const KNOWLEDGE_KEYS = ['experience_guide', 'creative_briefs'];
@@ -297,6 +324,8 @@ export default async function handler(req, res) {
           marketingCategory: d.marketingCategory || '',
           status: d.status || '',
           retiredFromIdeaBank: d.retiredFromIdeaBank || false,
+          reviewStatus: d.reviewStatus || '',
+          marketingTaskId: d.marketingTaskId || '',
           source: d.source || '',
           inspirationId: d.inspirationId || '',
         };
@@ -502,6 +531,25 @@ export default async function handler(req, res) {
       return responseJson(res, 200, { ok: true, ...result });
     }
 
+    // ── POST /api/inspirations?action=archive-ideas ──────────────
+    // Body: { codes?: string[], inspirationId?: string }
+    // Moves Claude-generated ideas to «أرشيف الأفكار» (reviewStatus «مرفوض»). Ideas linked to a
+    // Marketing task are archived too, WITHOUT touching the task link, so tasks are not affected.
+    if (method === 'POST' && action === 'archive-ideas') {
+      const body = parseBody(req);
+      let codes = Array.isArray(body.codes) ? body.codes : [];
+      const inspirationId = String(body.inspirationId || '').trim();
+      if (inspirationId) {
+        const snap = await inspirationsRef.doc(inspirationId).get();
+        if (!snap.exists) return responseJson(res, 404, { ok: false, error: 'Inspiration not found' });
+        codes = codes.concat(snap.data().generatedIdeas || []);
+      }
+      if (!codes.length) return responseJson(res, 400, { ok: false, error: 'codes array or inspirationId required' });
+      if (codes.length > MAX_DELETE) return responseJson(res, 400, { ok: false, error: `Max ${MAX_DELETE} codes per request` });
+      const result = await archiveIdeas(db, codes);
+      return responseJson(res, 200, { ok: true, ...result });
+    }
+
     // ── POST /api/inspirations?action=delete ─────────────────────
     // Body: { id: string, deleteIdeas?: boolean, force?: boolean }
     // Deletes an inspiration source; optionally its generated ideas too.
@@ -520,7 +568,7 @@ export default async function handler(req, res) {
       return responseJson(res, 200, { ok: true, deleted: id, ideas: ideasResult });
     }
 
-    return responseJson(res, 400, { ok: false, error: 'Unknown action. Use: list, knowledge, knowledge-save, ideas, push-ideas, create, delete, delete-ideas, rewrite-wording, replace-text' });
+    return responseJson(res, 400, { ok: false, error: 'Unknown action. Use: list, knowledge, knowledge-save, ideas, push-ideas, create, delete, delete-ideas, archive-ideas, rewrite-wording, replace-text' });
 
   } catch (err) {
     console.error('Inspirations API error:', err?.message || err);
